@@ -7,6 +7,9 @@ const config={
  messagingSenderId:"593137402771",
  appId:"1:593137402771:web:de5053445e4d78d3e41e66"
 };
+// Public OAuth web client ID for the same Firebase project. Never include a client secret.
+const GOOGLE_WEB_CLIENT_ID='593137402771-jsphi95r240r990jppqhovdv9mdurvm1.apps.googleusercontent.com';
+let googleLibrary,googleInitialized=false;
 const appBridge=window.nnpApp;
 const rootUrl='https://www.gstatic.com/firebasejs/12.16.0/';
 const clone=x=>JSON.parse(JSON.stringify(x));
@@ -28,8 +31,9 @@ function render(){
  if(!sdk){if(status!=='Loading Firebase…')actions.append(button('Retry connection',initialize));return}
  if(!user){
   if(!initializing){
-   actions.append(button('Connect Google',connectPopup));
-   const help=document.createElement('p');help.className='hint';help.textContent='Sign in from a regular browser tab. Allow popups for this site. Your existing Firebase account is retained.';panel.append(help);
+   mountGoogleButton(actions);
+   actions.append(button('Try Firebase popup (fallback)',connectPopup));
+   const help=document.createElement('p');help.className='hint';help.textContent='Use Sign in with Google in a regular Chrome tab. On supported Chrome versions the browser manages account selection without a separate Firebase popup.';panel.append(help);
   }
   return;
  }
@@ -142,6 +146,56 @@ function exportRecovery(){
 function preserve(){if(!desired||!user)return true;try{localStorage.setItem(cacheKey(user.uid)+':previous',JSON.stringify(desired));return true}catch(e){alert('Device storage is full. Export a backup before replacing your data.');return false}}
 async function loadCloud(){if(!confirm('Use the cloud copy? Your current device copy will be saved as a recovery backup.')||!preserve())return;try{const r=await readCloud();if(!r.state)throw Error('No cloud copy found.');adopt(r,true)}catch(e){setStatus('Sync paused',friendly(e))}}
 async function keepDevice(){if(!confirm('Replace the cloud workspace with this device’s current copy? This includes its projects and profile.'))return;try{const r=await readCloud();base=r.state;revision=r.revision;ready=true;dirty=true;conflict=false;remotePending=false;cache();await flush()}catch(e){setStatus('Sync paused',friendly(e))}}
+// Google Identity Services obtains a Google ID token. Firebase verifies it and
+// signs in the original Google provider account; Firestore paths are unchanged.
+function loadGoogleLibrary(){
+ if(window.google?.accounts?.id)return Promise.resolve(window.google.accounts.id);
+ if(!googleLibrary){
+  googleLibrary=new Promise((resolve,reject)=>{
+   const script=document.createElement('script');
+   script.src='https://accounts.google.com/gsi/client';
+   script.async=true;
+   script.onload=()=>window.google?.accounts?.id?resolve(window.google.accounts.id):reject(new Error('Google Sign-In library unavailable.'));
+   script.onerror=()=>reject(new Error('Could not load Google Sign-In.'));
+   document.head.append(script);
+  }).catch(e=>{googleLibrary=null;throw e});
+ }
+ return googleLibrary;
+}
+async function acceptGoogleCredential(response){
+ if(initializing||!sdk||user||typeof response?.credential!=='string')return;
+ initializing=true;setStatus('Signing in securely…');
+ try{
+   const credential=sdk.GoogleAuthProvider.credential(response.credential);
+   await sdk.signInWithCredential(auth,credential);
+ }catch(e){
+   initializing=false;
+   setStatus('Google sign-in failed',friendly(e)+(e?.code?' ('+e.code+')':''));
+ }finally{if(!user){initializing=false;render()}}
+}
+async function mountGoogleButton(actions){
+ const container=document.createElement('div');
+ container.style.maxWidth='100%';
+ actions.append(container);
+ if(!/^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$/.test(GOOGLE_WEB_CLIENT_ID)){
+   container.textContent='Google browser sign-in needs the public OAuth web client ID.';
+   return;
+ }
+ container.textContent='Loading Google sign-in…';
+ try{
+  const gis=await loadGoogleLibrary();
+  if(!container.isConnected||user||initializing)return;
+  if(!googleInitialized){
+   gis.initialize({client_id:GOOGLE_WEB_CLIENT_ID,callback:acceptGoogleCredential,use_fedcm_for_button:true,button_auto_select:false,auto_select:false,ux_mode:'popup'});
+   googleInitialized=true;
+  }
+  container.replaceChildren();
+  gis.renderButton(container,{type:'standard',theme:'outline',size:'large',text:'signin_with',shape:'pill',width:220});
+ }catch(e){
+  if(container.isConnected)container.textContent='Browser sign-in could not load. Check your connection and browser settings.';
+ }
+}
+
 async function connectPopup(){
  if(initializing||!sdk)return;
  if(window.self!==window.top){setStatus('Open the app directly','Google sign-in needs a regular browser tab.');return}
