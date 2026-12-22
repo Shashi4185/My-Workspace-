@@ -1,0 +1,468 @@
+
+const KEY='nnp-v1', initial={profile:{name:'',email:'',photo:''},projects:[
+{id:'writer',name:'Writer',kind:'writer',icon:'✍️',tasks:[],notes:'',next:'Create your first story',stories:[],history:[]},
+{id:'jarvis',name:'JARVIS',kind:'general',icon:'🤖',tasks:[],notes:'Plan the first voice commands, Android integration, and laptop connectivity.',next:'Plan first voice command',history:[]},
+{id:'career',name:'Gen AI Developer',kind:'general',icon:'🎓',tasks:[],notes:'GenAI learning, teaching and software work.',next:'Continue learning',history:[]}],last:null};
+window.nnpLifestyle.ensure(initial);
+let db;try{db=JSON.parse(localStorage.getItem(KEY))||structuredClone(initial)}catch{db=structuredClone(initial)}
+function migrateProjectNames(data){
+  const career=data.projects?.find(p=>p.id==='career');
+  if(career && career.name==='Career & Skills'){career.name='Gen AI Developer';return true}
+  return false;
+}
+if(Number(migrateProjectNames(db))+Number(window.nnpLifestyle.ensure(db))){try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}}
+const $=s=>document.querySelector(s),escapeHTML=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),save=()=>{if(window.nnpSync?.save(db))return;try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){alert("Device storage is full. Export a backup to keep your changes.")}},get=id=>db.projects.find(p=>p.id===id),uid=()=>Math.random().toString(36).slice(2),pct=p=>p.kind==='lifestyle'?window.nnpLifestyle.percent(p):p.roadmap?.totalTopics?Math.round(p.tasks.filter(t=>t.roadmapTopic&&t.done).length/p.roadmap.totalTopics*100):p.tasks.length?Math.round(p.tasks.filter(t=>t.done).length/p.tasks.length*100):0;
+let current='home',currentStory=null;
+let workspaceLocked=false;try{workspaceLocked=sessionStorage.getItem('nnp-locked')==='yes'}catch(e){}
+function header(a,b){
+  $('#pageTitle').textContent=a;$('#pageSubtitle').textContent=b;
+  document.body.dataset.view=current;
+  refreshAvatar();
+  const active=['home','profile','today','activity'].includes(current)?current:current==='locked'?'':'projects';
+  document.querySelectorAll('[data-nav]').forEach(b=>{
+    const selected=b.dataset.nav===active;
+    b.classList.toggle('active',selected);
+    if(selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
+  });
+  setMenu(false);
+}
+function button(label,action){return `<button class="secondary" data-action="${action}">${label}</button>`}
+// Optional general-purpose learning roadmap; saved account progress remains authoritative.
+const genAiSeed={
+ version:'genai-roadmap-template-v1',totalTopics:75,targetDate:'',sourceDate:'',
+ phases:['Python Programming','Data Handling','Machine Learning','Deep Learning','NLP and Transformers','Generative AI and LLMs','RAG and AI Agents','Deployment and Job Preparation'],
+ completed:[],
+ remaining:['Variables / Data Types','Python Operators','Conditional Statements','For / While Loops','Basic Python Programs','Functions','Lists / List Methods','List Slicing','List Comprehension','Tuples','Sets','Dictionaries','Advanced Strings','Lambda Functions','Map / Filter / Reduce','Exception Handling','File Handling / JSON','OOP','Modules / Packages','Iterators / Generators','Decorators','Virtual Environments / Pip','Python Mini Projects'],
+ note:'Mark each topic complete after your practice and assessment. The remaining phases can be tracked as you learn.'
+};
+const topicKey=t=>String(t||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+function importGenAi(){
+  const p=get('career');if(!p)return;
+  if(p.roadmap)return;
+  if(!confirm('Add the GenAI learning roadmap? Your existing tasks, notes and saved progress will be retained.'))return;
+  applyGenAiSeed(p);
+  p.history.unshift(new Date().toLocaleString()+' — Added the GenAI learning roadmap.');
+  save();open(p.id);
+}
+function applyGenAiSeed(p){
+  const topics=[...genAiSeed.completed,...genAiSeed.remaining];
+  topics.forEach((name,i)=>{
+    let t=p.tasks.find(t=>topicKey(t.text)===topicKey(name));
+    if(!t){t={id:'genai-topic-'+(i+1),text:name,done:i<genAiSeed.completed.length};p.tasks.push(t)}
+    else if(i<genAiSeed.completed.length)t.done=true;
+    t.roadmapTopic=true;t.roadmapOrder=i+1;
+  });
+  p.roadmap={version:genAiSeed.version,totalTopics:genAiSeed.totalTopics,targetDate:genAiSeed.targetDate,sourceDate:genAiSeed.sourceDate,phases:genAiSeed.phases,pythonTopics:topics.length,practiceNote:genAiSeed.note};
+  if(!p.next||p.next==='Continue learning')p.next='Start Python fundamentals';
+}
+function roadmapDetails(p){
+  if(p.id!=='career')return '';
+  if(!p.roadmap)return `<section class="section card learning-card"><h2>GenAI learning roadmap</h2><p>Add a Python learning checklist and roadmap phases. Existing tasks and notes will stay intact.</p>${button('Add roadmap','importGenAi')}</section>`;
+  const done=p.tasks.filter(t=>t.roadmapTopic&&t.done).length;
+  const next=p.tasks.filter(t=>t.roadmapTopic&&!t.done).sort((a,b)=>a.roadmapOrder-b.roadmapOrder)[0]?.text||'Data Handling (next phase)';
+  return `<section class="section card learning-card"><h2>GenAI learning roadmap</h2>
+  <div class="learning-metrics"><div><span class="muted">Overall progress</span><strong>${pct(p)}%</strong><span>${done} / ${p.roadmap.totalTopics} topics</span></div><div><span class="muted">Python phase</span><strong>${done} / ${p.roadmap.pythonTopics}</strong><span>${Math.max(0,p.roadmap.totalTopics-done)} total topics remaining</span></div></div>
+  <div class="progress"><div style="width:${pct(p)}%"></div></div>
+  <p><b>Current roadmap topic:</b> ${escapeHTML(next)}</p>
+  <p><b>Target completion:</b> ${escapeHTML(p.roadmap.targetDate||'Not set')}</p>
+  <h3>Eight roadmap phases</h3><ol class="roadmap-phases">${p.roadmap.phases.map((phase,i)=>`<li><span>${escapeHTML(phase)}</span><small>${i===0?(done===p.roadmap.pythonTopics?'Python complete':'Python in progress'):'Later phase'}</small></li>`).join('')}</ol>
+  <h3>Catch-up notes</h3><p class="muted">${escapeHTML(p.roadmap.practiceNote)}</p>${(p.chatgptSessions||[]).slice(0,5).map(u=>`<p class="small">${escapeHTML(u.topic)} · ${u.completed?'Completed':'Practiced'}${u.summary?' — '+escapeHTML(u.summary):''}</p>`).join('')}${p.learningAssessments?.length?`<h3>Latest recorded assessment</h3><p>${escapeHTML(p.learningAssessments[0].topic)}: ${p.learningAssessments[0].score}%</p>`:''}<p class="hint">The 23 Python topics are listed below; the other 52 roadmap topics have not been individually imported. Update checkboxes as you complete topics.</p></section>`;
+}
+function progressLabel(p,detailed=false){
+ if(p.kind==='lifestyle')return window.nnpLifestyle.completed(p)+' / 90 days complete · '+pct(p)+'%';
+ if(p.roadmap){const n=p.tasks.filter(t=>t.roadmapTopic&&t.done).length;return detailed?`${n} of ${p.roadmap.totalTopics} roadmap topics · ${pct(p)}%`:`${pct(p)}% roadmap complete`}
+ return detailed?`${p.tasks.filter(t=>t.done).length} of ${p.tasks.length} tasks complete · ${pct(p)}%`:`${pct(p)}% tasks complete`;
+}
+function projectTiles(detailed=false){
+  return db.projects.map(p=>`<button type="button" class="card project project-tile" data-project-kind="${escapeHTML(p.id)}" data-action="open:${escapeHTML(p.id)}" aria-label="Open ${escapeHTML(p.name)}">
+    <span class="tile-top"><span class="emoji" aria-hidden="true">${escapeHTML(p.icon)}</span><span class="k-ring" style="--value:${pct(p)}%">${pct(p)}%</span></span>
+    <span class="project-title">${escapeHTML(p.name)}</span>
+    <span class="project-meta">${progressLabel(p,detailed)}</span><span class="tile-streak">🔥 ${streakStats(p).current} day streak</span>
+    ${detailed?`<span class="progress" aria-hidden="true"><span style="width:${pct(p)}%"></span></span><span class="project-next">Next: ${escapeHTML(p.next||'Choose your next task')}</span>`:''}
+  </button>`).join('')+`<button type="button" class="card project project-tile add-project-tile" data-action="create"><span class="add-symbol" aria-hidden="true">+</span><span class="project-title">Add project</span></button>`;
+}
+// Daily priorities are separate from project completion and are scoped to the user's profile.
+function focusDate(now=new Date()){
+ const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now);
+ return ['year','month','day'].map(k=>parts.find(p=>p.type===k).value).join('-');
+}
+// Streaks are calendar-day activity, independent of completion percentages.
+const streakShift=(day,offset)=>new Date(Date.parse(day+'T00:00:00Z')+offset*86400000).toISOString().slice(0,10);
+function streakStats(p,today=focusDate()){
+ const dates=[...new Set(Array.isArray(p.streakDays)?p.streakDays:[])].filter(d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(Date.parse(d)).toISOString().slice(0,10)===d&&d<=today).sort();
+ const frozen=new Set(),limit=p.id==='career'?6:0;
+ let longest=0,run=0,prev=null;
+ function protect(end){
+  if(!prev)return false;
+  const gap=(Date.parse(end)-Date.parse(prev))/86400000-1;
+  if(gap>limit)return false;
+  for(let i=1;i<=gap;i++)frozen.add(streakShift(prev,i));
+  return true;
+ }
+ for(const d of dates){run=protect(d)?run+1:1;longest=Math.max(longest,run);prev=d}
+ const logged=prev===today,active=logged||protect(today);
+ return {current:active?run:0,longest,total:dates.length,logged,dates,frozen};
+}
+function logStreak(p,day=focusDate()){
+ if(!p||day>focusDate()||!/^\d{4}-\d{2}-\d{2}$/.test(day)||!Number.isFinite(Date.parse(day)))return false;
+ const days=Array.isArray(p.streakDays)?p.streakDays:[];
+ if(days.includes(day))return false;
+ p.streakDays=[...days,day];return true;
+}
+// Existing saved streak dates are preserved. New workspaces do not inherit historical activity.
+function recoveredHistoryPanel(p){return ''}
+// Monthly, read-only activity view. Missing dates are not treated as freezes.
+function streakMonth(p,month,today=focusDate()){
+ const [year,num]=month.split('-').map(Number),first=new Date(Date.UTC(year,num-1,1)),last=new Date(Date.UTC(year,num,0)).getUTCDate();
+ const stats=streakStats(p,today),logged=new Set(stats.dates),offset=first.getUTCDay(),cells=[];
+ for(let i=0;i<offset;i++)cells.push(null);
+ for(let day=1;day<=last;day++){
+  const date=month+'-'+String(day).padStart(2,'0'),active=logged.has(date);
+  cells.push({day,date,active,frozen:stats.frozen.has(date),future:date>today,today:date===today,previous:active&&logged.has(streakShift(date,-1))&&day>1&&((offset+day-1)%7!==0),next:active&&logged.has(streakShift(date,1))&&day<last&&((offset+day-1)%7!==6)});
+ }
+ while(cells.length%7)cells.push(null);
+ return {title:new Intl.DateTimeFormat('en-IN',{month:'long',year:'numeric',timeZone:'UTC'}).format(first),cells,total:cells.filter(c=>c?.active).length};
+}
+function shiftStreakMonth(month,delta){const [y,m]=month.split('-').map(Number);return new Date(Date.UTC(y,m-1+delta,1)).toISOString().slice(0,7);}
+function streakCalendarGrid(p,month,today=focusDate()){
+ const data=streakMonth(p,month,today);
+ return `<div class="streak-cal-weekdays" aria-hidden="true">${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>'<span>'+d+'</span>').join('')}</div><div class="streak-cal-grid" aria-label="${data.title} activity">${data.cells.map(c=>!c?'<span class="streak-cal-empty" aria-hidden="true"></span>':`<div class="streak-cal-day${c.frozen?' frozen':''}${c.active?' active':''}${c.future?' future':''}${c.today?' today':''}${c.previous?' run-prev':''}${c.next?' run-next':''}" aria-label="${c.date}: ${c.active?'Activity logged':c.frozen?'Streak freeze':c.future?'Future day':'No activity recorded'}${c.today?', today':''}" title="${c.date}: ${c.active?'Activity logged':c.frozen?'Streak freeze':c.future?'Future day':'No activity recorded'}"><span class="streak-cal-number">${c.day}</span><span class="streak-cal-mark" aria-hidden="true">${c.active?'🔥':c.frozen?'🧊':c.future?'':'·'}</span></div>`).join('')}</div><div class="streak-cal-total"><span>Monthly activity</span><strong>${data.total} / ${data.cells.filter(Boolean).length} days</strong><div class="streak-month-meter" role="progressbar" aria-valuemin="0" aria-valuemax="${data.cells.filter(Boolean).length}" aria-valuenow="${data.total}" aria-label="Active days this month"><span style="width:${100*data.total/data.cells.filter(Boolean).length}%"></span></div></div>`;
+}
+function openStreakCalendar(p,trigger){
+ if(!p)return;
+ const old=document.querySelector('#streakCalendarDialog');if(old){old.close();old.remove();}
+ const dialog=document.createElement('dialog');dialog.id='streakCalendarDialog';dialog.className='streak-calendar-dialog';dialog.setAttribute('aria-labelledby','streakCalendarTitle');
+ const today=focusDate(),maxMonth=today.slice(0,7);let month=maxMonth;
+ const st=streakStats(p,today);
+ dialog.innerHTML=`<div class="streak-calendar-inner"><header class="streak-cal-header"><div><h2 id="streakCalendarTitle">Streak Check</h2><p class="muted">${escapeHTML(p.name)}</p></div><button type="button" class="secondary streak-cal-close" aria-label="Close calendar">×</button></header><div class="streak-cal-summary"><div class="streak-current"><span class="streak-hero-flame" aria-hidden="true">🔥</span><div><span class="streak-hero-label">Current streak</span><strong>${st.current}<small> ${st.current===1?'day':'days'}</small></strong></div></div><div class="streak-best"><span>Personal best</span><strong>${st.longest} <small>days</small></strong><span>${st.total} active days overall</span></div></div><div class="streak-cal-nav"><button type="button" class="secondary" data-cal-step="-1" aria-label="Previous month">‹</button><strong data-cal-month aria-live="polite"></strong><button type="button" class="secondary" data-cal-step="1" aria-label="Next month">›</button></div><div data-cal-body></div><div class="streak-cal-legend"><span>🔥 Active day</span>${p.id==='career'?'<span>🧊 Streak freeze</span>':''}<span>· No activity recorded</span><span class="streak-cal-today-key">Today</span></div><button type="button" class="secondary streak-cal-current">Back to current month</button></div>`;
+ document.body.append(dialog);
+ const render=()=>{dialog.querySelector('[data-cal-month]').textContent=streakMonth(p,month,today).title;dialog.querySelector('[data-cal-body]').innerHTML=streakCalendarGrid(p,month,today);dialog.querySelector('[data-cal-step="1"]').disabled=month>=maxMonth;dialog.querySelector('[data-cal-step="-1"]').disabled=month<='1900-01';dialog.querySelector('.streak-cal-current').disabled=month===maxMonth;};
+ dialog.querySelectorAll('[data-cal-step]').forEach(b=>b.onclick=()=>{const next=shiftStreakMonth(month,Number(b.dataset.calStep));if(next<=maxMonth&&next>='1900-01'){month=next;render();}});
+ dialog.querySelector('.streak-cal-current').onclick=()=>{month=maxMonth;render();};
+ dialog.querySelector('.streak-cal-close').onclick=()=>dialog.close();
+ dialog.addEventListener('close',()=>{dialog.remove();if(trigger?.isConnected)trigger.focus();},{once:true});
+ render();dialog.showModal();dialog.querySelector('.streak-cal-close').focus();
+}
+function streakPanel(p){
+ const today=focusDate(),st=streakStats(p,today);
+ return `<section class="section card streak-card" data-streak-panel><div class="streak-head"><div><h2>Project streak</h2><p class="muted">${p.id==='career'?'Up to 6 missed days freeze your streak. A week resets it.':'One check-in per day · India time'}</p></div><div class="streak-head-actions"><button type="button" class="secondary streak-calendar-btn" data-action="calendar:${escapeHTML(p.id)}" aria-label="Open Streak Check" title="Streak Check"><span aria-hidden="true">🔥</span><span>Streak Check</span></button><button type="button" class="secondary streak-log" data-action="streak:${escapeHTML(p.id)}" ${st.logged?'disabled':''}>${st.logged?'✓ Logged today':'Log today’s progress'}</button></div></div><div class="streak-stats"><div><span>Current streak</span><strong>🔥 ${st.current} <small>days</small></strong></div><div><span>Longest streak</span><strong>${st.longest} <small>days</small></strong></div><div><span>Active days</span><strong>${st.total}</strong></div></div><div class="streak-week" aria-label="Last seven days">${Array.from({length:7},(_,i)=>{const day=streakShift(today,i-6),checked=st.dates.includes(day),frozen=st.frozen.has(day);return `<div class="streak-day ${checked?'is-checked':frozen?'is-frozen':''}" title="${day}: ${checked?'Logged':frozen?'Streak freeze':'Not logged'}"><span>${new Intl.DateTimeFormat('en-IN',{weekday:'short',timeZone:'UTC'}).format(new Date(day))}</span><b aria-label="${day}: ${checked?'Logged':frozen?'Streak freeze':'Not logged'}">${checked?'✓':frozen?'🧊':'·'}</b></div>`}).join('')}</div>${recoveredHistoryPanel(p)}</section>`;
+}
+function refreshStreakPanel(p){const el=document.querySelector('[data-streak-panel]');if(el)el.outerHTML=streakPanel(p);}
+window.nnpStreak={panel:streakPanel,log:logStreak,refresh:refreshStreakPanel};
+function focusDateLabel(){return new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(new Date())}
+function focusSuggested(){
+ return ['career','shashi-2','writer'].map(id=>get(id)).filter(Boolean).map(p=>({id:'suggested-'+p.id,projectId:p.id,text:String(p.next||'Work on '+p.name).slice(0,240),done:false}));
+}
+function focusEntries(date=focusDate()){
+ const saved=db.profile.focusDays?.[date];return Array.isArray(saved)?saved:focusSuggested();
+}
+function writeFocus(entries,date=focusDate()){
+ db.profile.focusDays||={};db.profile.focusDays[date]=entries;save();
+}
+function focusPanel(full=false){
+ const date=focusDate(),items=focusEntries(date),done=items.filter(x=>x.done).length;
+ return `<section class="card focus-priorities"><div class="focus-heading"><h2>Today's priorities</h2><span class="focus-count" id="focusCount">${done}/${items.length} complete</span></div>
+ <div class="progress focus-progress"><div style="width:${items.length?Math.round(done/items.length*100):0}%"></div></div>
+ <div class="focus-items">${items.map(t=>`<div class="focus-item" data-project-kind="${escapeHTML(t.projectId)}"><label><input type="checkbox" data-focus-id="${escapeHTML(t.id)}" ${t.done?'checked':''}><span><strong>${escapeHTML(t.text)}</strong>${get(t.projectId)?'<small>'+escapeHTML(get(t.projectId).name)+'</small>':''}</span></label>${get(t.projectId)?button('Open','open:'+escapeHTML(t.projectId)):''}${full?`<button class="focus-remove" type="button" aria-label="Remove priority" data-focus-remove="${escapeHTML(t.id)}">×</button>`:''}</div>`).join('')||'<p class="muted">No priorities planned for today.</p>'}</div>
+ ${full?`<form id="focusAdd" class="focus-form"><label>New priority<input id="focusText" maxlength="240" placeholder="What do you want to accomplish?" required></label><label>Project<select id="focusProject"><option value="">Personal / general</option>${db.projects.map(p=>`<option value="${escapeHTML(p.id)}">${escapeHTML(p.name)}</option>`).join('')}</select></label><button class="primary" type="submit">Add priority</button></form><p class="hint">Daily priorities are independent of your project completion. They reset each day; past check-ins stay in your workspace.</p>`:'<div class="focus-bottom">'+button('Manage priorities','today')+'</div>'}</section>`;
+}
+function bindFocus(){
+ const date=focusDate(),rerender=()=>current==='today'?todayPage():home();
+ document.querySelectorAll('[data-focus-id]').forEach(el=>el.onchange=()=>{
+  const items=structuredClone(focusEntries(date));const item=items.find(x=>x.id===el.dataset.focusId);if(!item)return;item.done=el.checked;writeFocus(items,date);
+  const done=items.filter(x=>x.done).length;const counter=$('#focusCount');if(counter)counter.textContent=done+'/'+items.length+' complete';const bar=$('.focus-progress div');if(bar)bar.style.width=(items.length?Math.round(done/items.length*100):0)+'%';
+ });
+ document.querySelectorAll('[data-focus-remove]').forEach(el=>el.onclick=()=>{writeFocus(focusEntries(date).filter(x=>x.id!==el.dataset.focusRemove),date);rerender()});
+ const form=$('#focusAdd');if(form)form.onsubmit=e=>{e.preventDefault();const text=$('#focusText').value.trim();if(!text)return;const items=structuredClone(focusEntries(date));if(items.length>=30){alert('You have 30 priorities today. Remove one before adding another.');return}items.push({id:uid(),text,projectId:$('#focusProject').value,done:false});writeFocus(items,date);rerender()};
+}
+function greeting(){const hour=Number(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',hour:'numeric',hourCycle:'h23'}).format(new Date()));return hour<12?'Good morning':hour<17?'Good afternoon':'Good evening'}
+function kSummary(p){
+ if(!p)return '';
+ const st=streakStats(p),today=focusDate();
+ const days=Array.from({length:7},(_,i)=>{
+ const d=streakShift(today,i-6);
+ return `<span title="${d}">${new Date(d).toLocaleDateString('en-IN',{weekday:'short',timeZone:'UTC'})}<b>${st.dates.includes(d)?'🔥':st.frozen.has(d)?'🧊':'·'}</b></span>`
+ }).join('');
+ return `<section class="card k-summary" data-project-kind="${escapeHTML(p.id)}"><div class="focus-heading"><h2>Streak Check</h2>${button('Calendar ↗','calendar:'+p.id)}</div><p>${escapeHTML(p.name)} · ${st.current} day streak</p><div class="k-days">${days}</div><h3>Up next</h3>${db.projects.filter(x=>x.next).slice(0,3).map(x=>`<button class="k-next" data-project-kind="${escapeHTML(x.id)}" data-action="open:${escapeHTML(x.id)}"><small>${escapeHTML(x.name)}</small>${escapeHTML(x.next)}</button>`).join('')}</section>`;
+}
+function home(){current='home';const name=db.profile.name?.trim().split(/\s+/)[0];header(greeting()+(name?', '+name+'.':'.'),focusDateLabel());const last=get(db.last);
+ $('#content').innerHTML=`<div class="focus-dashboard"><section class="focus-resume"><canvas aria-hidden="true"></canvas><p class="focus-kicker">Continue where you left off</p><h2>${last?escapeHTML(last.name):'Start your next project'}</h2>${last?`<p class="focus-next">${escapeHTML(last.next||'Choose your next step')}</p><p class="focus-last">Last opened ${last.last?escapeHTML(new Date(last.last).toLocaleString()):'recently'}</p><div class="actions">${button('Resume project','open:'+last.id)}${button('Catch me up','catch:'+last.id)}</div>`:`<p>Open a project to start tracking your progress.</p><div class="actions">${button('View projects','projects')}</div>`}</section><section class="section focus-projects"><div class="focus-heading"><h2>My Projects</h2>${button('View all','projects')}</div><div class="grid">${projectTiles(true)}</div></section><div class="k-bottom">${focusPanel()}${kSummary(last||db.projects[0])}</div></div>`;window.paintKintsugi();
+ bindFocus();
+}
+function todayPage(){
+ current='today';header('Today',focusDateLabel());const saved=Object.entries(db.profile.focusDays||{}).filter(([date,items])=>date!==focusDate()&&Array.isArray(items)).sort(([a],[b])=>b.localeCompare(a)).slice(0,7);
+ $('#content').innerHTML=focusPanel(true)+`<section class="section card"><h2>Recent daily check-ins</h2>${saved.map(([date,items])=>`<div class="focus-day-history"><span>${escapeHTML(date)}</span><strong>${items.filter(x=>x.done).length}/${items.length} complete</strong></div>`).join('')||'<p class="muted">Past daily check-ins will appear here.</p>'}</section>`;bindFocus();
+}
+function activityPage(){
+ current='activity';header('Activity','Your recent project history');
+ const ordered=[...db.projects].sort((a,b)=>(Date.parse(b.last)||0)-(Date.parse(a.last)||0));
+ $('#content').innerHTML=`<div class="activity-grid">${ordered.map(p=>`<section class="card activity-project"><div class="focus-heading"><h2>${escapeHTML(p.icon)} ${escapeHTML(p.name)}</h2>${button('Open','open:'+escapeHTML(p.id))}</div><p class="muted">${p.last?'Last opened '+escapeHTML(new Date(p.last).toLocaleString()):'Not opened yet'}</p><p><strong>Next:</strong> ${escapeHTML(p.next||'Choose your next step')}</p><div class="activity-history">${p.history.slice(0,8).map(h=>`<p>${escapeHTML(h)}</p>`).join('')||'<p class="muted">No session history yet.</p>'}</div>${button('Catch me up','catch:'+escapeHTML(p.id))}</section>`).join('')}</div>`;
+}
+function projects(){
+  current='projects';header('Projects','Manage your ongoing projects and tasks.');
+  $('#content').innerHTML=`<section class="section"><div class="grid">${projectTiles(true)}</div></section>`;
+}
+function learningURL(p){
+ try{const u=new URL(p.learningUrl||'https://chatgpt.com/');if(u.protocol==='https:'&&u.hostname==='chatgpt.com')return u.href}catch{}
+ return 'https://chatgpt.com/';
+}
+// A launch timer measures elapsed time, never activity in the ChatGPT tab.
+const studyDelay=300000;
+const studyKey=()=> 'nnp-study-v1:'+ (window.nnpSync?.account()||'local');
+let studyFallback=new Map();
+function readStudy(){
+ const key=studyKey();
+ try{return studyFallback.get(key)||Number(localStorage.getItem(key))||0}catch{return studyFallback.get(key)||0}
+}
+function writeStudy(start){
+ const key=studyKey();
+ if(start)studyFallback.set(key,start);else studyFallback.delete(key);
+ try{if(start)localStorage.setItem(key,String(start));else localStorage.removeItem(key);studyFallback.delete(key)}catch{}
+}
+function studyTick(now=Date.now()){
+ if(workspaceLocked)return;
+ const p=get('career');if(!p)return;
+ const start=readStudy(),today=focusDate(new Date(now)),logged=p.streakDays?.includes(today);
+ let running=!!start;
+ if(start&&(logged||start>now||focusDate(new Date(start))!==today)){writeStudy(0);running=false}
+ if(running&&now-start>=studyDelay){
+  if(window.nnpSync?.account()&&!window.nnpSync.isReady())return;
+  if(logStreak(p,today)){
+   p.history.unshift(today+' — Five-minute learning timer completed');
+   save();
+   if(current==='career')refreshStreakPanel(p);
+   else if(current==='home')home();else if(current==='projects')projects();
+  }
+  writeStudy(0);running=false;
+ }
+ const label=$('#studyStatus'),cancel=$('#cancelStudy');
+ if(!label||!cancel)return;
+ const left=Math.max(0,Math.ceil((studyDelay-now+start)/1000));
+ const msg=p.streakDays?.includes(today)?'🔥 Logged today':running?'Time to check-in · '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0'):'';
+ if(label.textContent!==msg)label.textContent=msg;
+ cancel.hidden=!running;
+}
+document.addEventListener('click',e=>{
+ if(workspaceLocked)return;
+ if(e.target.closest('#setLearningUrl')){
+  const p=get('career');if(!p)return;
+  const value=prompt('Paste your ChatGPT project URL (https://chatgpt.com/...)',learningURL(p));
+  if(value===null)return;
+  try{const u=new URL(value.trim());if(u.protocol!=='https:'||u.hostname!=='chatgpt.com')throw Error();p.learningUrl=u.href;save();open(p.id)}
+  catch{alert('Enter a valid https://chatgpt.com/ project URL.')}
+  return;
+ }
+ if(e.target.closest('.learning-launch-button')){
+  studyTick();
+  if(!readStudy()&&!get('career')?.streakDays?.includes(focusDate()))writeStudy(Date.now());
+  studyTick();
+ }else if(e.target.closest('#cancelStudy')){writeStudy(0);studyTick()}
+});
+setInterval(()=>studyTick(),1000);
+window.addEventListener('pageshow',()=>studyTick());
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){studyTick()}});
+function learningLaunch(p){
+ if(p.id!=='career')return '';
+ return `<section class="section card learning-launch"><div><h2>Continue learning in ChatGPT</h2><p class="muted">Five minutes after launch, today counts once. Time outside the app counts too.</p><div id="studyStatus" role="status"></div><button type="button" class="secondary" id="cancelStudy" hidden>Cancel timer</button></div><a class="learning-launch-button" href="${escapeHTML(learningURL(p))}" target="_blank" rel="noopener noreferrer">Resume Learning</a><button type="button" class="secondary" id="setLearningUrl">Set ChatGPT project link</button></section>`;
+}
+function open(id){const p=get(id);if(!p)return;current=id;db.last=id;p.last=new Date().toISOString();save();header(p.icon+' '+p.name,'Your project workspace');
+if(p.kind==='lifestyle'){window.nnpLifestyle.render(p,$('#content'),save,{reset:true});return;}
+$('#content').innerHTML=`<div class="actions">${button('← Home','home')}${button('Catch me up','catch:'+id)}${button('End session','end')}</div>${learningLaunch(p)}${streakPanel(p)}<section class="section two"><div class="card"><h3>${p.roadmap?'Roadmap progress':'Progress'}</h3><div class="stat">${pct(p)}%</div><div class="progress"><div style="width:${pct(p)}%"></div></div></div><div class="card"><h3>Next step</h3><input id="next" value="${escapeHTML(p.next)}"></div></section>${p.id==='career'?'<section class="section card"><h2>ChatGPT sync</h2><p id="chatgptSyncStatus" class="muted">Loading connection…</p><div id="chatgptSyncActions" class="actions"></div></section>':''}${roadmapDetails(p)}<section class="section card"><h2>Tasks</h2>${p.tasks.map(t=>`<div class="task ${t.done?'done':''}"><input type="checkbox" data-task="${t.id}" ${t.done?'checked':''}><span>${escapeHTML(t.text)}</span></div>`).join('')}<form id="addTask" class="actions"><input id="taskText" placeholder="Add a task" required><button class="primary">Add</button></form></section><section class="section card"><h2>Overview notes</h2><textarea id="notes" placeholder="Important things to remember...">${escapeHTML(p.notes)}</textarea><p class="hint">Saved on this device; cloud sync runs when connected.</p></section>${p.kind==='writer'?`<section class="section card"><h2>Stories</h2>${(p.stories||[]).map(s=>`<div class="storyline"><strong>${escapeHTML(s.title)}</strong>${button('Open editor','story:'+s.id)}</div>`).join('')}${button('＋ New story','newStory')}</section>`:''}<section class="section card"><h2>Activity history</h2>${p.history.map(h=>`<p class="small">${escapeHTML(h)}</p>`).join('')||'<p class="muted">No saved sessions yet.</p>'}</section>`;
+$('#next').oninput=e=>{p.next=e.target.value;save()};$('#notes').oninput=e=>{p.notes=e.target.value;save()};$('#addTask').onsubmit=e=>{e.preventDefault();p.tasks.push({id:uid(),text:$('#taskText').value,done:false});save();open(id)};document.querySelectorAll('[data-task]').forEach(e=>e.onchange=()=>{p.tasks.find(t=>t.id===e.dataset.task).done=e.checked;if(e.checked)logStreak(p);save();open(id)});window.nnpChatGPT?.render()}
+function catchup(id){const p=get(id);if(p?.kind==='lifestyle'){open(id);return;}current='catch';header('Catch me up','Restart after any break');$('#content').innerHTML=`<section class="section card"><h2>${escapeHTML(p.name)}</h2><p>Last opened: ${p.last?new Date(p.last).toLocaleString():'Never'}</p><p><strong>Next:</strong> ${escapeHTML(p.next)}</p><h3>Overview notes</h3><p style="white-space:pre-wrap">${escapeHTML(p.notes)}</p>${p.roadmap?`<h3>ChatGPT learning checkpoint</h3><p>${escapeHTML(p.roadmap.practiceNote)}</p>`:""}<h3>Completed</h3>${p.tasks.filter(t=>t.done).map(t=>`<p>✓ ${escapeHTML(t.text)}</p>`).join('')||'<p>None yet</p>'}<h3>Remaining</h3>${p.tasks.filter(t=>!t.done).map(t=>`<p>○ ${escapeHTML(t.text)}</p>`).join('')||'<p>None yet</p>'}<h3>Previous sessions</h3>${p.history.map(h=>`<p>${escapeHTML(h)}</p>`).join('')||'<p>None yet</p>'}${button('Resume','open:'+id)}</section>`}
+function avatarMarkup(){
+  const photo=String(db.profile.photo||'');
+  if(/^data:image\/(?:png|jpe?g|webp|gif|avif);base64,[A-Za-z0-9+/=]+$/i.test(photo))return `<img src="${photo}" alt="Profile photo">`;
+  const initials=String(db.profile.name||'').trim().split(/\s+/).filter(Boolean).slice(0,2).map(n=>n[0]).join('').toUpperCase();
+  return `<span aria-hidden="true">${escapeHTML(initials||'◯')}</span>`;
+}
+function refreshAvatar(){$('#profileShortcut').innerHTML=avatarMarkup();refreshBrandPhoto()}
+function refreshBrandPhoto(){
+ const img=$('#brandPhoto');if(!img)return;
+ const photo=String(db.profile.brandPhoto||'');
+ const src=/^data:image\/(?:png|jpe?g|webp|gif|avif);base64,[A-Za-z0-9+/=]+$/i.test(photo)?photo:'assets/heart-fire-192.png';
+ if(img.getAttribute('src')!==src)img.src=src;
+}
+async function setBrandPhoto(file){
+ if(!file||workspaceLocked)return;
+ if(file.size>10000000||!/^image\/(png|jpeg|webp|gif|avif)$/.test(file.type)){alert('Choose a PNG, JPG, WebP, GIF or AVIF photo under 10 MB.');return}
+ const owner=db.profile,account=window.nnpSync?.account();
+ const objectUrl=URL.createObjectURL(file);
+ try{
+  const img=new Image();img.src=objectUrl;await img.decode();
+  const canvas=document.createElement('canvas'),size=256;
+  canvas.width=size;canvas.height=size;const ctx=canvas.getContext('2d');
+  const edge=Math.min(img.naturalWidth,img.naturalHeight);
+  ctx.fillStyle='#222';ctx.fillRect(0,0,size,size);
+  ctx.drawImage(img,(img.naturalWidth-edge)/2,(img.naturalHeight-edge)/2,edge,edge,0,0,size,size);
+  if(workspaceLocked||db.profile!==owner||window.nnpSync?.account()!==account){alert('Workspace changed. Choose the photo again.');return}
+  db.profile.brandPhoto=canvas.toDataURL('image/jpeg',.88);save();refreshBrandPhoto();
+ }catch{alert('This photo could not be loaded. Try a different image.')}
+ finally{URL.revokeObjectURL(objectUrl)}
+}
+
+function profileRow(cssIcon,title,sub,action){
+  return `<button type="button" class="profile-row" data-action="${action}"><span class="profile-row-icon" aria-hidden="true">${cssIcon}</span><span class="profile-row-copy"><strong>${title}</strong><small>${sub}</small></span><span class="profile-chevron" aria-hidden="true">›</span></button>`;
+}
+function profile(){
+  current='profile';header('Profile','Your personal workspace');
+  $('#content').innerHTML=`<div class="profile-page">
+    <section class="profile-identity" aria-label="Profile information">
+      <button class="identity-photo" type="button" data-action="editProfile" aria-label="Edit profile photo">${avatarMarkup()}<span class="photo-edit" aria-hidden="true">✎</span></button>
+      <h2>${escapeHTML(db.profile.name||'Your profile')}</h2>
+      <p>${escapeHTML(db.profile.email||'Add your email address')}</p>
+    </section>
+    <section class="card sync-panel" id="syncPanel" aria-label="Cloud synchronization"></section>
+    <section class="profile-settings" aria-label="Profile actions">
+      ${profileRow('✎','Edit profile','Name, email and photo','editProfile')}
+      ${profileRow('◉','Application photo',db.profile.brandPhoto?'Change or reset your sidebar photo':'Choose a custom sidebar photo','brandPhoto')}
+      ${profileRow('↓','Export backup','Save a copy of your projects','export')}
+      ${profileRow('↑','Import backup','Restore from a backup file','import')}
+    </section>
+    <button type="button" class="profile-signout" data-action="logout">Sign out of workspace</button>
+    <p class="profile-note">Your cloud account and saved progress remain available after signing out.</p>
+    <input type="file" accept=".json,application/json" id="backup" hidden>
+  </div>`;
+  window.nnpSync?.render();
+  $('#backup').onchange=e=>{
+    const f=e.target.files[0];if(!f)return;
+    const r=new FileReader();
+    r.onload=()=>{try{const x=JSON.parse(r.result);if(!Array.isArray(x.projects)||!x.profile)throw Error();
+      if(confirm('Replace current data with backup?')){db=x;migrateProjectNames(db);window.nnpLifestyle.ensure(db);save();navigate('home')}
+    }catch{alert('Invalid backup')}};
+    r.readAsText(f)
+  };
+}
+function editProfile(){
+  current='profile';header('Edit profile','Update your personal details');
+  let pendingPhoto=db.profile.photo||'';
+  $('#content').innerHTML=`<div class="profile-page"><form class="card profile-edit-form stack" id="profileForm">
+    <div class="edit-profile-photo" id="editPhotoPreview">${avatarMarkup()}</div>
+    <label>Profile photo<input type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" id="photo"></label>
+    <button class="secondary" type="button" id="removePhoto">Remove photo</button>
+    <label>Name<input id="name" autocomplete="name" value="${escapeHTML(db.profile.name)}" placeholder="Your name"></label>
+    <label>Email<input id="email" type="email" autocomplete="email" value="${escapeHTML(db.profile.email)}" placeholder="Your email"></label>
+    <div class="actions"><button class="primary" type="submit">Save changes</button><button type="button" class="secondary" data-action="profile">Cancel</button></div>
+  </form></div>`;
+  const photoField=$('#photo'),form=$('#profileForm');
+  let reading=false;
+  photoField.onchange=e=>{
+    const f=e.target.files[0];if(!f)return;
+    if(f.size>1000000||!/^image\/(png|jpeg|webp|gif|avif)$/.test(f.type)){alert('Choose a PNG, JPG, WebP, GIF or AVIF image under 1 MB.');photoField.value='';return}
+    const r=new FileReader();reading=true;
+    r.onload=()=>{
+      const img=new Image();
+      img.onload=()=>{try{
+        const scale=Math.min(1,512/Math.max(img.width,img.height)),canvas=document.createElement('canvas');
+        canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));
+        const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
+        pendingPhoto=canvas.toDataURL('image/jpeg',.84);
+        const preview=$('#editPhotoPreview');if(preview)preview.innerHTML=`<img src="${escapeHTML(pendingPhoto)}" alt="Profile photo preview">`;
+      }catch(e){alert('Could not process the image')}finally{reading=false}};
+      img.onerror=()=>{reading=false;alert('Could not process the image')};img.src=r.result;
+    };
+    r.onerror=()=>{reading=false;alert('Unable to read this image')};r.readAsDataURL(f)
+  };
+  $('#removePhoto').onclick=()=>{pendingPhoto='';photoField.value='';$('#editPhotoPreview').textContent='◯'};
+  form.onsubmit=e=>{e.preventDefault();if(reading)return;db.profile.name=$('#name').value.trim();db.profile.email=$('#email').value.trim();db.profile.photo=pendingPhoto;save();profile()};
+}
+function lockWorkspace(){
+  workspaceLocked=true;try{sessionStorage.setItem('nnp-locked','yes')}catch(e){}
+  current='locked';header('Workspace signed out','Your projects are saved on this device');
+  document.body.classList.add('workspace-locked');
+  $('#content').innerHTML=`<section class="card lock-card"><h2>Welcome back</h2><p>Open your local workspace to continue.</p>${button('Open workspace','unlock')}<p class="hint">This is a local screen lock, not account authentication.</p></section>`;
+}
+function unlockWorkspace(){
+  workspaceLocked=false;try{sessionStorage.removeItem('nnp-locked')}catch(e){}
+  document.body.classList.remove('workspace-locked');navigate('home');
+}
+function promptForm(title,fields,callback){const values=fields.map(f=>prompt(f.label,f.default||''));if(values.some(v=>v===null))return;callback(values)}
+function newStory(){const p=get(current);promptForm('New story',[{label:'Story title'},{label:'Genre'},{label:'First character (optional)'}],([title,genre,char])=>{if(!title.trim())return;const s={id:uid(),title,genre,characters:char?[char]:[],body:''};p.stories.push(s);save();story(s.id)})}
+function story(id){const p=db.projects.find(p=>(p.stories||[]).some(s=>s.id===id));const s=p.stories.find(s=>s.id===id);current=p.id;currentStory=id;header(s.title,'Writing editor · autosaved');$('#content').innerHTML=`<div class="actions">${button('← Stories','open:'+p.id)}${button('Add character','addCharacter')}</div>${streakPanel(p)}<section class="section two"><div class="card stack"><label>Title<input id="storyTitle" value="${escapeHTML(s.title)}"></label><label>Genre<input id="genre" value="${escapeHTML(s.genre)}"></label><h3>Characters</h3>${s.characters.map(c=>`<p>${escapeHTML(c)}</p>`).join('')||'<p>No characters yet</p>'}</div><div class="card"><h3>Story / screenplay</h3><textarea class="story-editor" id="storyBody" placeholder="FADE IN:&#10;&#10;Your story begins here...">${escapeHTML(s.body)}</textarea></div></section>`;['storyTitle','genre','storyBody'].forEach(k=>$('#'+k).oninput=e=>{s[k==='storyTitle'?'title':k==='genre'?'genre':'body']=e.target.value;if(k==='storyBody'&&e.target.value.trim()&&logStreak(p))refreshStreakPanel(p);save()})}
+document.addEventListener('click',e=>{const a=e.target.closest('[data-action]');if(!a)return;const [cmd,id]=a.dataset.action.split(':');if(workspaceLocked){if(cmd==='unlock')unlockWorkspace();return}if(cmd==='editProfile')editProfile();if(cmd==='brandPhoto'){if(db.profile.brandPhoto&&confirm('Reset to the default application icon? Choose Cancel to upload a new photo.')){delete db.profile.brandPhoto;save();refreshBrandPhoto();profile()}else $('#brandPhotoFile').click();}if(cmd==='importGenAi')importGenAi();if(cmd==='home')navigate('home');if(cmd==='today')navigate('today');if(cmd==='projects')navigate('projects');if(cmd==='open')open(id);if(cmd==='catch')catchup(id);if(cmd==='profile')profile();if(cmd==='create')promptForm('New project',[{label:'Project name'}],([name])=>{if(!name.trim())return;db.projects.push({id:uid(),name,icon:'🚀',kind:'general',tasks:[],notes:'',next:'Plan first task',history:[]});save();if(current==='projects')projects();else home()});if(cmd==='calendar')openStreakCalendar(get(id),a);if(cmd==='streak'){const p=get(id);if(p&&logStreak(p)){save();refreshStreakPanel(p)}}if(cmd==='end')promptForm('End session',[{label:'What did you complete today?'},{label:'What should you do next?',default:get(current).next}],([done,next])=>{const p=get(current);p.history.unshift(new Date().toLocaleString()+' — '+(done||'Session ended'));p.next=next;if(done.trim())logStreak(p);save();open(p.id)});if(cmd==='newStory')newStory();if(cmd==='story')story(id);if(cmd==='addCharacter'){const p=get(current),s=p.stories.find(s=>s.id===currentStory);const name=prompt('Character name');if(name?.trim()){s.characters.push(name.trim());save();story(s.id)}}if(cmd==='export'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db,null,2)],{type:'application/json'}));a.download='my-work-space-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}if(cmd==='import')$('#backup').click();if(cmd==='logout'){if(window.nnpSync?.isConnected()){window.nnpSync.signOut()}else if(confirm('Sign out of this local workspace? Your ChatGPT account stays signed in.'))lockWorkspace()}});
+const mobileMenu=window.matchMedia('(max-width:760px)');
+function setMenu(open,restoreFocus=false){
+  const show=Boolean(open && mobileMenu.matches && !workspaceLocked);
+  $('#sidebar').classList.toggle('open',show);
+  $('#menuBtn').setAttribute('aria-expanded',String(show));
+  $('#menuBtn').setAttribute('aria-label',show?'Close navigation':'Open navigation');
+  $('#menuBackdrop').hidden=!show;
+  document.body.classList.toggle('menu-open',show);
+  if(show)$('#closeMenu').focus();
+  else if(restoreFocus && mobileMenu.matches)$('#menuBtn').focus();
+}
+function navigate(page){
+  if(workspaceLocked)return;
+  setMenu(false);
+  if(page==='profile')profile();
+  else if(page==='projects')projects();
+  else if(page==='today')todayPage();
+  else if(page==='activity')activityPage();
+  else home();
+  window.scrollTo(0,0);
+}
+document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>navigate(b.dataset.nav));
+$('#profileShortcut').onclick=()=>navigate('profile');
+$('#syncShortcut').onclick=()=>{navigate('profile');$('#syncPanel')?.scrollIntoView({block:'center',behavior:'smooth'})};
+$('#menuBtn').onclick=()=>setMenu(!$('#sidebar').classList.contains('open'),true);
+$('#closeMenu').onclick=()=>setMenu(false,true);
+$('#menuBackdrop').onclick=()=>setMenu(false,true);
+document.addEventListener('keydown',e=>{if(e.key==='Escape' && $('#sidebar').classList.contains('open'))setMenu(false,true)});
+mobileMenu.addEventListener('change',()=>setMenu(false));
+$('#brandPhotoButton').onclick=()=>{if(!workspaceLocked)$('#brandPhotoFile').click()};
+$('#brandPhotoFile').onchange=async e=>{const file=e.target.files?.[0];e.target.value='';if(file)await setBrandPhoto(file)};
+$('#brandTitle').onclick=async()=>{if(workspaceLocked)return;const button=$('#brandTitle');button.disabled=true;try{if(window.nnpSync?.isReady())await Promise.race([window.nnpSync.flushNow(),new Promise(resolve=>setTimeout(resolve,1600))]);}catch{}finally{window.location.reload()}};
+if(workspaceLocked)lockWorkspace();else home();
+window.nnpApp={getState:()=>structuredClone(db),getInitial:()=>structuredClone(initial),getLegacy:()=>{try{return JSON.parse(localStorage.getItem(KEY))||structuredClone(initial)}catch(e){return structuredClone(initial)}},setState(state,{goHome=false}={}){db=structuredClone(state);migrateProjectNames(db);window.nnpLifestyle.ensure(db);if(workspaceLocked)return;if(goHome||current==='home')home();else if(current==='projects')projects();else if(current==='today')todayPage();else if(current==='activity')activityPage();else if(current==='profile'&&!$('#profileForm'))profile();else home()},canRefresh:()=>!workspaceLocked&&(['home','projects','activity'].includes(current)||(current==='today'&&!document.activeElement?.matches('#focusText,#focusProject'))||(current==='profile'&&!$('#profileForm'))),refreshProfile(){if(current==='profile'&&!$('#profileForm'))profile()}};
+
+
+// Appearance is saved separately from project data.
+(function(){
+  const root=document.documentElement, toggle=document.getElementById('themeToggle');
+  function apply(theme) {
+    root.dataset.theme=theme;
+    const light=theme==='light';
+    toggle.setAttribute('aria-pressed', String(light));
+    toggle.setAttribute('aria-label', light?'Switch to dark mode':'Switch to light mode');
+    toggle.title=light?'Switch to dark mode':'Switch to light mode';
+    document.getElementById('themeIcon').textContent=light?'☾':'☀';
+    document.getElementById('themeLabel').textContent=light?'Dark mode':'Light mode';
+  }
+  apply(root.dataset.theme==='light'?'light':'dark');
+  toggle.addEventListener('click',()=>{
+    const next=root.dataset.theme==='light'?'dark':'light';
+    apply(next);
+    try {localStorage.setItem('nnp-theme',next)} catch(e){}
+  });
+})();
+
+// Only the GenAI project is exposed to the optional ChatGPT learning connection.
+window.nnpLearning={
+ canSync:()=>!workspaceLocked&&(window.nnpApp.canRefresh()||(current==='career'&&!document.activeElement?.matches('input:not([type=checkbox]),textarea'))),
+ snapshot(){
+  const p=get('career');if(!p)return null;
+  return {topics:p.tasks.slice(0,500).map(t=>({title:String(t.text).slice(0,180),completed:!!t.done,roadmapTopic:!!t.roadmapTopic})),progress:pct(p),totalTopics:p.roadmap?.totalTopics??null,completedRoadmapTopics:p.tasks.filter(t=>t.roadmapTopic&&t.done).length,nextTopic:String(p.next||'').slice(0,240),targetDate:p.roadmap?.targetDate||null,sessions:(p.chatgptSessions||[]).slice(0,20),assessments:(p.learningAssessments||[]).slice(0,20)};
+ },
+ applyUpdates(updates){
+  const p=get('career');if(!p||!this.canSync())return false;
+  p.chatgptAppliedIds||=[];p.chatgptSessions||=[];p.learningAssessments||=[];
+  let changed=false;
+  for(const u of updates){
+   if(p.chatgptAppliedIds.includes(u.id))continue;
+   if(typeof u.topic!=='string'||typeof u.completed!=='boolean'||typeof u.id!=='string')continue;
+   const canonical=name=>{const k=topicKey(name);return ({pythontuples:'tuples',tuple:'tuples',pythonsets:'sets',pythonfunctions:'functions',listcomprehensions:'listcomprehension',pythondictionaries:'dictionaries'})[k]||k};
+   const matches=p.tasks.filter(t=>canonical(t.text)===canonical(u.topic));
+   let task=matches.find(t=>t.roadmapTopic)||matches[0];
+   if(!task){task={id:uid(),text:u.topic,done:false};p.tasks.push(task)}
+   if(u.completed)task.done=true;
+   if(u.next_topic)p.next=u.next_topic;
+   const session={topic:u.topic,completed:u.completed,date:u.createdAt,summary:u.session_summary||''};
+   p.chatgptSessions.unshift(session); // Queue receipt time is not necessarily the actual study date.
+   p.history.unshift(new Date(u.createdAt).toLocaleString()+' — ChatGPT: '+u.topic+(u.completed?' completed':' practiced')+(u.session_summary?' · '+u.session_summary:''));
+   if(typeof u.assessment_score==='number')p.learningAssessments.unshift({topic:u.topic,score:u.assessment_score,date:u.createdAt});
+   p.chatgptAppliedIds.push(u.id);changed=true;
+  }
+  if(changed){save();if(current==='career')open('career');else if(current==='home')home();else if(current==='projects')projects();else if(current==='today')todayPage();else if(current==='activity')activityPage();}
+  return updates.every(u=>p.chatgptAppliedIds.includes(u.id));
+ }
+};

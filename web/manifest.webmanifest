@@ -1,0 +1,32 @@
+{
+  "id": "./",
+  "name": "My Work Space",
+  "short_name": "My Work Space",
+  "description": "Private personal productivity workspace",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#151318",
+  "theme_color": "#151318",
+  "icons": [
+    {
+      "src": "assets/heart-fire-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/heart-fire-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/heart-fire-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "prefer_related_applications": false
+}

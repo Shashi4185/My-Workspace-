@@ -1,0 +1,56 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const vm=require('node:vm');
+const root=path.join(__dirname,'..','web');
+const read=f=>fs.readFileSync(path.join(root,f),'utf8');
+const html=read('index.html');
+for(const match of html.matchAll(/(?:href|src)="([^"]+)"/g)){
+ const p=match[1];
+ if(!/^(https?:|data:|#)/.test(p))assert(fs.existsSync(path.join(root,p)),p);
+}
+const manifest=JSON.parse(read('manifest.webmanifest'));
+assert.equal(manifest.name,'My Work Space');
+for(const icon of manifest.icons)assert(fs.existsSync(path.join(root,icon.src)),icon.src);
+for(const file of ['css/style.css','css/kintsugi.css']){
+ for(const match of read(file).matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/g)){
+  if(!/^(data:|https?:)/.test(match[1]))assert(fs.existsSync(path.join(root,'css',match[1])),match[1]);
+ }
+}
+assert(read('js/firebase-sync.js').includes('authDomain:"processos-33f30.firebaseapp.com"'));
+assert(read('js/firebase-sync.js').includes("'nenu_na_piccha','workspace'"));
+assert(!read('js/firebase-sync.js').includes('signInWithRedirect'));
+assert(!read('js/chatgpt-sync.js').includes("fetch('/api/"));
+assert(!html.includes('sidebar-photo.webp'));
+const ctx2d=new Proxy({}, {get:()=>()=>ctx2d});
+const map=new Map();
+const classes=()=>{const s=new Set();return {toggle(c,on){on=on===undefined?!s.has(c):on;if(on)s.add(c);else s.delete(c);return on},contains:c=>s.has(c),remove:c=>s.delete(c),add:c=>s.add(c)}};
+function elem(){return {classList:classes(),dataset:{},style:{},innerHTML:'',value:'',textContent:'',isConnected:true,clientWidth:900,clientHeight:250,getContext:()=>ctx2d,setAttribute(){},getAttribute(){return null},removeAttribute(){},addEventListener(){},querySelector:find,querySelectorAll:()=>[],focus(){},scrollIntoView(){},replaceChildren(){}}}
+function find(s){if(!map.has(s))map.set(s,elem());return map.get(s)}
+const doc={querySelector:find,getElementById:id=>find('#'+id),querySelectorAll:()=>[],documentElement:elem(),body:elem(),addEventListener(){},createElement:elem};
+const items=new Map();
+const storage={getItem:k=>items.get(k)||null,setItem:(k,v)=>items.set(k,String(v)),removeItem:k=>items.delete(k)};
+const sandbox={document:doc,localStorage:storage,sessionStorage:storage,console,Intl,Date,URL,Map,Set,structuredClone,setInterval(){},setTimeout(){},clearTimeout(){},alert(){},confirm:()=>true,prompt:()=>null,ResizeObserver:class{constructor(fn){this.fn=fn}observe(){this.fn()}disconnect(){}},MutationObserver:class{observe(){}},location:{reload(){}},matchMedia:()=>({matches:false,addEventListener(){}}),addEventListener(){},scrollTo(){}};
+sandbox.window=sandbox;
+const env=vm.createContext(sandbox);
+for(const f of ['js/lifestyle.js','js/kintsugi.js','js/app.js','js/chatgpt-sync.js'])vm.runInContext(read(f),env,{filename:f});
+function run(s){return vm.runInContext(s,env)}
+const state=run('window.nnpApp.getState()');
+assert.equal(state.projects.length,4);
+assert(state.projects.every(p=>!p.streakDays?.length));
+assert.equal(state.projects.find(p=>p.id==='shashi-2').lifestyle.budget.income,0);
+assert(find('#content').innerHTML.includes('k-summary'));
+run("open('career')");
+assert(find('#content').innerHTML.includes('Resume Learning'));
+assert(!find('#content').innerHTML.includes('g-p-6ae'));
+run('importGenAi()');
+let career=run("get('career')");
+assert.equal(career.tasks.length,23);
+assert.equal(career.tasks.filter(t=>t.done).length,0);
+run("open('writer')");
+assert(find('#content').innerHTML.includes('Writer')||find('#content').innerHTML.includes('story'));
+run("open('shashi-2')");
+assert(find('#content').innerHTML.includes('Day 01'));
+run("navigate('home')");
+assert(find('#content').innerHTML.includes('Streak Check'));
+console.log('Static assets, account-safe defaults, Kintsugi, learning roadmap and project navigation: passed.');
