@@ -263,7 +263,7 @@ window.addEventListener('pageshow',()=>studyTick());
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){studyTick()}});
 function learningLaunch(p){
  if(p.id!=='career')return '';
- const platform=navigator.userAgentData?.platform||navigator.platform||navigator.userAgent||'';
+ const platform=globalThis.navigator?.userAgentData?.platform||globalThis.navigator?.platform||globalThis.navigator?.userAgent||'';
  const isWindows=/^Win/i.test(platform)||/Windows NT/i.test(platform);
  const projectUrl=escapeHTML(learningURL(p));
  const launchButton=isWindows
