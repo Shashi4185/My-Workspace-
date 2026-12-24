@@ -263,7 +263,14 @@ window.addEventListener('pageshow',()=>studyTick());
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){studyTick()}});
 function learningLaunch(p){
  if(p.id!=='career')return '';
- return `<section class="section card learning-launch"><div><h2>Continue learning in ChatGPT</h2><p class="muted">Five minutes after launch, today counts once. Time outside the app counts too.</p><div id="studyStatus" role="status"></div><button type="button" class="secondary" id="cancelStudy" hidden>Cancel timer</button></div><a class="learning-launch-button" href="${escapeHTML(learningURL(p))}" target="_blank" rel="noopener noreferrer">Resume Learning</a><button type="button" class="secondary" id="setLearningUrl">Set ChatGPT project link</button></section>`;
+ const platform=navigator.userAgentData?.platform||navigator.platform||navigator.userAgent||'';
+ const isWindows=/^Win/i.test(platform)||/Windows NT/i.test(platform);
+ const projectUrl=escapeHTML(learningURL(p));
+ const launchButton=isWindows
+  ? `<a class="learning-launch-button" href="codex://">Resume Learning</a><a class="learning-launch-button" href="${projectUrl}" target="_blank" rel="noopener noreferrer">Open saved project in browser</a>`
+  : `<a class="learning-launch-button" href="${projectUrl}" target="_blank" rel="noopener noreferrer">Resume Learning</a>`;
+ const platformHint=isWindows?'<p class="muted">Resume Learning opens the desktop app. Select your learning project there, or use the browser link.</p>':'';
+ return `<section class="section card learning-launch"><div><h2>Continue learning in ChatGPT</h2><p class="muted">Five minutes after launch, today counts once. Time outside the app counts too.</p>${platformHint}<div id="studyStatus" role="status"></div><button type="button" class="secondary" id="cancelStudy" hidden>Cancel timer</button></div>${launchButton}<button type="button" class="secondary" id="setLearningUrl">Set ChatGPT project link</button></section>`;
 }
 function open(id){const p=get(id);if(!p)return;current=id;db.last=id;p.last=new Date().toISOString();save();header(p.icon+' '+p.name,'Your project workspace');
 if(p.kind==='lifestyle'){window.nnpLifestyle.render(p,$('#content'),save,{reset:true});return;}
