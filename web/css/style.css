@@ -447,3 +447,8 @@ button.primary{border-radius:16px;min-height:44px}
  .focus-item:has([data-focus-edit]){flex-wrap:wrap}
  .focus-item:has([data-focus-edit]) label{flex-basis:100%}
 }
+
+#newRelease[hidden]{display:none!important}
+#newRelease{display:block;margin:12px auto}
+#releaseStatus{font-size:0.875rem;color:var(--muted);overflow-wrap:anywhere}
+#sidebar{overflow-y:auto}
