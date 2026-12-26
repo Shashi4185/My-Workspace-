@@ -440,3 +440,10 @@ button.primary{border-radius:16px;min-height:44px}
 .streak-day.is-frozen{opacity:1}
 #studyStatus:not(:empty){font-weight:700;margin:10px 0;font-variant-numeric:tabular-nums}
 #cancelStudy[hidden]{display:none!important}
+
+.focus-controls{display:flex;gap:8px;flex-wrap:wrap}
+.focus-controls [hidden]{display:none}
+@media(max-width:620px){
+ .focus-item:has([data-focus-edit]){flex-wrap:wrap}
+ .focus-item:has([data-focus-edit]) label{flex-basis:100%}
+}

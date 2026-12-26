@@ -151,31 +151,81 @@ function streakPanel(p){
 function refreshStreakPanel(p){const el=document.querySelector('[data-streak-panel]');if(el)el.outerHTML=streakPanel(p);}
 window.nnpStreak={panel:streakPanel,log:logStreak,refresh:refreshStreakPanel};
 function focusDateLabel(){return new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(new Date())}
-function focusSuggested(){
- return ['career','shashi-2','writer'].map(id=>get(id)).filter(Boolean).map(p=>({id:'suggested-'+p.id,projectId:p.id,text:String(p.next||'Work on '+p.name).slice(0,240),done:false}));
-}
 function focusEntries(date=focusDate()){
- const saved=db.profile.focusDays?.[date];return Array.isArray(saved)?saved:focusSuggested();
+ const saved=db.profile.focusDays?.[date];return Array.isArray(saved)?saved:[];
 }
 function writeFocus(entries,date=focusDate()){
  db.profile.focusDays||={};db.profile.focusDays[date]=entries;save();
 }
 function focusPanel(full=false){
  const date=focusDate(),items=focusEntries(date),done=items.filter(x=>x.done).length;
- return `<section class="card focus-priorities"><div class="focus-heading"><h2>Today's priorities</h2><span class="focus-count" id="focusCount">${done}/${items.length} complete</span></div>
+ return `<section class="card focus-priorities" data-focus-day="${date}"><div class="focus-heading"><h2>Today's priorities</h2><span class="focus-count" id="focusCount">${done}/${items.length} complete</span></div>
  <div class="progress focus-progress"><div style="width:${items.length?Math.round(done/items.length*100):0}%"></div></div>
- <div class="focus-items">${items.map(t=>`<div class="focus-item" data-project-kind="${escapeHTML(t.projectId)}"><label><input type="checkbox" data-focus-id="${escapeHTML(t.id)}" ${t.done?'checked':''}><span><strong>${escapeHTML(t.text)}</strong>${get(t.projectId)?'<small>'+escapeHTML(get(t.projectId).name)+'</small>':''}</span></label>${get(t.projectId)?button('Open','open:'+escapeHTML(t.projectId)):''}${full?`<button class="focus-remove" type="button" aria-label="Remove priority" data-focus-remove="${escapeHTML(t.id)}">×</button>`:''}</div>`).join('')||'<p class="muted">No priorities planned for today.</p>'}</div>
- ${full?`<form id="focusAdd" class="focus-form"><label>New priority<input id="focusText" maxlength="240" placeholder="What do you want to accomplish?" required></label><label>Project<select id="focusProject"><option value="">Personal / general</option>${db.projects.map(p=>`<option value="${escapeHTML(p.id)}">${escapeHTML(p.name)}</option>`).join('')}</select></label><button class="primary" type="submit">Add priority</button></form><p class="hint">Daily priorities are independent of your project completion. They reset each day; past check-ins stay in your workspace.</p>`:'<div class="focus-bottom">'+button('Manage priorities','today')+'</div>'}</section>`;
+ <div class="focus-items">${items.map(t=>`<div class="focus-item" data-project-kind="${escapeHTML(t.projectId)}"><label><input type="checkbox" data-focus-id="${escapeHTML(t.id)}" ${t.done?'checked':''}><span><strong>${escapeHTML(t.text)}</strong>${get(t.projectId)?'<small>'+escapeHTML(get(t.projectId).name)+'</small>':''}</span></label>${get(t.projectId)?button('Open','open:'+escapeHTML(t.projectId)):''}${full?`<button class="secondary" type="button" data-focus-edit="${escapeHTML(t.id)}">Edit</button><button class="secondary" type="button" data-focus-remove="${escapeHTML(t.id)}">Delete</button>`:''}</div>`).join('')||'<p class="muted">No priorities planned for today.</p>'}</div>
+ ${full?`<form id="focusAdd" class="focus-form"><label><span id="focusLabel">New priority</span><input id="focusText" maxlength="240" placeholder="What do you want to accomplish?" required></label><label>Project<select id="focusProject"><option value="">Personal / general</option>${db.projects.map(p=>`<option value="${escapeHTML(p.id)}">${escapeHTML(p.name)}</option>`).join('')}</select></label><div class="focus-controls"><button class="primary" id="focusSubmit" type="submit">Add priority</button><button type="button" class="secondary" id="focusCancel" hidden>Cancel</button></div></form><p class="hint">Your list starts empty at midnight (India time). Past check-ins stay in your workspace. Checking a priority leaves project progress unchanged.</p>`:'<div class="focus-bottom">'+button(items.length?'Manage priorities':'Add a priority','today')+'</div>'}</section>`;
 }
 function bindFocus(){
  const date=focusDate(),rerender=()=>current==='today'?todayPage():home();
  document.querySelectorAll('[data-focus-id]').forEach(el=>el.onchange=()=>{
+  if(date!==focusDate())return rerender();
   const items=structuredClone(focusEntries(date));const item=items.find(x=>x.id===el.dataset.focusId);if(!item)return;item.done=el.checked;writeFocus(items,date);
   const done=items.filter(x=>x.done).length;const counter=$('#focusCount');if(counter)counter.textContent=done+'/'+items.length+' complete';const bar=$('.focus-progress div');if(bar)bar.style.width=(items.length?Math.round(done/items.length*100):0)+'%';
  });
- document.querySelectorAll('[data-focus-remove]').forEach(el=>el.onclick=()=>{writeFocus(focusEntries(date).filter(x=>x.id!==el.dataset.focusRemove),date);rerender()});
- const form=$('#focusAdd');if(form)form.onsubmit=e=>{e.preventDefault();const text=$('#focusText').value.trim();if(!text)return;const items=structuredClone(focusEntries(date));if(items.length>=30){alert('You have 30 priorities today. Remove one before adding another.');return}items.push({id:uid(),text,projectId:$('#focusProject').value,done:false});writeFocus(items,date);rerender()};
+ const form=$('#focusAdd');
+ if(!form)return;
+ const input=$('#focusText'),project=$('#focusProject');
+ let editing=null;
+ function clearEditor(){
+  editing=null;input.value='';project.value='';
+  $('#focusLabel').textContent='New priority';
+  $('#focusSubmit').textContent='Add priority';$('#focusCancel').hidden=true;
+ }
+ $('#focusCancel').onclick=()=>{clearEditor();input.focus()};
+ document.querySelectorAll('[data-focus-edit]').forEach(el=>el.onclick=()=>{
+  if(date!==focusDate())return rerender();
+  const item=focusEntries(date).find(x=>x.id===el.dataset.focusEdit);
+  if(!item)return;
+  editing=item.id;input.value=item.text;project.value=item.projectId||'';
+  $('#focusLabel').textContent='Edit priority';
+  $('#focusSubmit').textContent='Save changes';$('#focusCancel').hidden=false;
+  input.focus();form.scrollIntoView({block:'nearest'});
+ });
+ document.querySelectorAll('[data-focus-remove]').forEach(el=>el.onclick=()=>{
+  if(date!==focusDate())return rerender();
+  const items=focusEntries(date);
+  const item=items.find(x=>x.id===el.dataset.focusRemove);
+  if(item&&confirm('Delete “'+item.text+'” from today’s priorities?')){
+   writeFocus(items.filter(x=>x.id!==item.id),date);rerender();
+  }
+ });
+ form.onsubmit=e=>{
+  e.preventDefault();
+  if(date!==focusDate())return rerender();
+  const text=input.value.trim();if(!text){input.focus();return}
+  const items=structuredClone(focusEntries(date));
+  if(editing!==null){
+   const item=items.find(x=>x.id===editing);
+   if(!item)return rerender();
+   item.text=text;item.projectId=project.value;
+  }else{
+   if(items.length>=30){alert('You have 30 priorities today. Remove one before adding another.');return}
+   items.push({id:uid(),text,projectId:project.value,done:false});
+  }
+  writeFocus(items,date);rerender();
+ };
 }
+function refreshPriorityDay(){
+ if(workspaceLocked||!['today','home'].includes(current))return;
+ const day=$('[data-focus-day]')?.dataset.focusDay;
+ if(day&&day!==focusDate())current==='today'?todayPage():home();
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshPriorityDay()});
+window.addEventListener('pageshow',refreshPriorityDay);
+function schedulePriorityReset(){
+ const midnight=Date.parse(streakShift(focusDate(),1)+'T00:00:00+05:30');
+ setTimeout(()=>{refreshPriorityDay();schedulePriorityReset()},Math.max(100,midnight-Date.now()+50));
+}
+schedulePriorityReset();
 function greeting(){const hour=Number(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',hour:'numeric',hourCycle:'h23'}).format(new Date()));return hour<12?'Good morning':hour<17?'Good afternoon':'Good evening'}
 function kSummary(p){
  if(!p)return '';
