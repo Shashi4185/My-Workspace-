@@ -33,7 +33,7 @@ const genAiSeed={
  phases:['Python Programming','Data Handling','Machine Learning','Deep Learning','NLP and Transformers','Generative AI and LLMs','RAG and AI Agents','Deployment and Job Preparation'],
  completed:[],
  remaining:['Variables / Data Types','Python Operators','Conditional Statements','For / While Loops','Basic Python Programs','Functions','Lists / List Methods','List Slicing','List Comprehension','Tuples','Sets','Dictionaries','Advanced Strings','Lambda Functions','Map / Filter / Reduce','Exception Handling','File Handling / JSON','OOP','Modules / Packages','Iterators / Generators','Decorators','Virtual Environments / Pip','Python Mini Projects'],
- note:'Mark each topic complete after your practice and assessment. The remaining phases can be tracked as you learn.'
+ note:'Complete each topic by submitting its test. The remaining phases can be tracked as you learn.'
 };
 const topicKey=t=>String(t||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 function importGenAi(){
@@ -59,14 +59,15 @@ function roadmapDetails(p){
   if(p.id!=='career')return '';
   if(!p.roadmap)return `<section class="section card learning-card"><h2>GenAI learning roadmap</h2><p>Add a Python learning checklist and roadmap phases. Existing tasks and notes will stay intact.</p>${button('Add roadmap','importGenAi')}</section>`;
   const done=p.tasks.filter(t=>t.roadmapTopic&&t.done).length;
-  const next=p.tasks.filter(t=>t.roadmapTopic&&!t.done).sort((a,b)=>a.roadmapOrder-b.roadmapOrder)[0]?.text||'Data Handling (next phase)';
+  const pythonDone=p.tasks.filter(t=>t.roadmapTopic&&t.roadmapOrder<=p.roadmap.pythonTopics&&t.done).length;
+  const next=topicTests.next(p)?.text||'Data Handling (next phase)';
   return `<section class="section card learning-card"><h2>GenAI learning roadmap</h2>
-  <div class="learning-metrics"><div><span class="muted">Overall progress</span><strong>${pct(p)}%</strong><span>${done} / ${p.roadmap.totalTopics} topics</span></div><div><span class="muted">Python phase</span><strong>${done} / ${p.roadmap.pythonTopics}</strong><span>${Math.max(0,p.roadmap.totalTopics-done)} total topics remaining</span></div></div>
+  <div class="learning-metrics"><div><span class="muted">Overall progress</span><strong>${pct(p)}%</strong><span>${done} / ${p.roadmap.totalTopics} topics</span></div><div><span class="muted">Python phase</span><strong>${pythonDone} / ${p.roadmap.pythonTopics}</strong><span>${Math.max(0,p.roadmap.totalTopics-done)} total topics remaining</span></div></div>
   <div class="progress"><div style="width:${pct(p)}%"></div></div>
   <p><b>Current roadmap topic:</b> ${escapeHTML(next)}</p>
   <p><b>Target completion:</b> ${escapeHTML(p.roadmap.targetDate||'Not set')}</p>
-  <h3>Eight roadmap phases</h3><ol class="roadmap-phases">${p.roadmap.phases.map((phase,i)=>`<li><span>${escapeHTML(phase)}</span><small>${i===0?(done===p.roadmap.pythonTopics?'Python complete':'Python in progress'):'Later phase'}</small></li>`).join('')}</ol>
-  <h3>Catch-up notes</h3><p class="muted">${escapeHTML(p.roadmap.practiceNote)}</p>${(p.chatgptSessions||[]).slice(0,5).map(u=>`<p class="small">${escapeHTML(u.topic)} · ${u.completed?'Completed':'Practiced'}${u.summary?' — '+escapeHTML(u.summary):''}</p>`).join('')}${p.learningAssessments?.length?`<h3>Latest recorded assessment</h3><p>${escapeHTML(p.learningAssessments[0].topic)}: ${p.learningAssessments[0].score}%</p>`:''}<p class="hint">The 23 Python topics are listed below; the other 52 roadmap topics have not been individually imported. Update checkboxes as you complete topics.</p></section>`;
+  <h3>Eight roadmap phases</h3><ol class="roadmap-phases">${p.roadmap.phases.map((phase,i)=>`<li><span>${escapeHTML(phase)}</span><small>${i===0?(pythonDone===p.roadmap.pythonTopics?'Python complete':'Python in progress'):'Later phase'}</small></li>`).join('')}</ol>
+  <h3>Catch-up notes</h3><p class="muted">${escapeHTML(p.roadmap.practiceNote)}</p>${(p.chatgptSessions||[]).slice(0,5).map(u=>`<p class="small">${escapeHTML(u.topic)} · ${u.completed?'Completed':'Practiced'}${u.summary?' — '+escapeHTML(u.summary):''}</p>`).join('')}${p.learningAssessments?.length?`<h3>Latest recorded assessment</h3><p>${escapeHTML(p.learningAssessments[0].topic)}: ${p.learningAssessments[0].score}%</p>`:''}<p class="hint">The 23 Python topics are listed below; the other 52 roadmap topics have not been individually imported. Submitting a test marks the topic complete.</p></section>`;
 }
 function progressLabel(p,detailed=false){
  if(p.kind==='lifestyle')return window.nnpLifestyle.completed(p)+' / 90 days complete · '+pct(p)+'%';
@@ -274,8 +275,8 @@ function learningLaunch(p){
 }
 function open(id){const p=get(id);if(!p)return;current=id;db.last=id;p.last=new Date().toISOString();save();header(p.icon+' '+p.name,'Your project workspace');
 if(p.kind==='lifestyle'){window.nnpLifestyle.render(p,$('#content'),save,{reset:true});return;}
-$('#content').innerHTML=`<div class="actions">${button('← Home','home')}${button('Catch me up','catch:'+id)}${button('End session','end')}</div>${learningLaunch(p)}${streakPanel(p)}<section class="section two"><div class="card"><h3>${p.roadmap?'Roadmap progress':'Progress'}</h3><div class="stat">${pct(p)}%</div><div class="progress"><div style="width:${pct(p)}%"></div></div></div><div class="card"><h3>Next step</h3><input id="next" value="${escapeHTML(p.next)}"></div></section>${p.id==='career'?'<section class="section card"><h2>ChatGPT sync</h2><p id="chatgptSyncStatus" class="muted">Loading connection…</p><div id="chatgptSyncActions" class="actions"></div></section>':''}${roadmapDetails(p)}<section class="section card"><h2>Tasks</h2>${p.tasks.map(t=>`<div class="task ${t.done?'done':''}"><input type="checkbox" data-task="${t.id}" ${t.done?'checked':''}><span>${escapeHTML(t.text)}</span></div>`).join('')}<form id="addTask" class="actions"><input id="taskText" placeholder="Add a task" required><button class="primary">Add</button></form></section><section class="section card"><h2>Overview notes</h2><textarea id="notes" placeholder="Important things to remember...">${escapeHTML(p.notes)}</textarea><p class="hint">Saved on this device; cloud sync runs when connected.</p></section>${p.kind==='writer'?`<section class="section card"><h2>Stories</h2>${(p.stories||[]).map(s=>`<div class="storyline"><strong>${escapeHTML(s.title)}</strong>${button('Open editor','story:'+s.id)}</div>`).join('')}${button('＋ New story','newStory')}</section>`:''}<section class="section card"><h2>Activity history</h2>${p.history.map(h=>`<p class="small">${escapeHTML(h)}</p>`).join('')||'<p class="muted">No saved sessions yet.</p>'}</section>`;
-$('#next').oninput=e=>{p.next=e.target.value;save()};$('#notes').oninput=e=>{p.notes=e.target.value;save()};$('#addTask').onsubmit=e=>{e.preventDefault();p.tasks.push({id:uid(),text:$('#taskText').value,done:false});save();open(id)};document.querySelectorAll('[data-task]').forEach(e=>e.onchange=()=>{p.tasks.find(t=>t.id===e.dataset.task).done=e.checked;if(e.checked)logStreak(p);save();open(id)});window.nnpChatGPT?.render()}
+$('#content').innerHTML=`<div class="actions">${button('← Home','home')}${button('Catch me up','catch:'+id)}${button('End session','end')}</div>${learningLaunch(p)}${streakPanel(p)}<section class="section two"><div class="card"><h3>${p.roadmap?'Roadmap progress':'Progress'}</h3><div class="stat">${pct(p)}%</div><div class="progress"><div style="width:${pct(p)}%"></div></div></div><div class="card"><h3>Next step</h3><input id="next" ${topicTests.next(p)?'readonly':''} value="${escapeHTML(topicTests.next(p)?.text||p.next)}" ></div></section>${p.id==='career'?'<section class="section card"><h2>ChatGPT sync</h2><p id="chatgptSyncStatus" class="muted">Loading connection…</p><div id="chatgptSyncActions" class="actions"></div></section>':''}${roadmapDetails(p)}${topicTests.panel(p)}<section class="section card"><h2>Tasks</h2>${p.tasks.map(t=>`<div class="task ${t.done?'done':''}"><input type="checkbox" data-task="${escapeHTML(t.id)}" ${topicTests.taskState(p,t)} ${t.done?'checked':''}><span>${escapeHTML(t.text)}${!t.done&&topicTests.taskState(p,t)?(topicTests.next(p)===t?' · Current':' · Locked'):''}</span></div>`).join('')}<form id="addTask"  class="actions"><input id="taskText" placeholder="Add a task" required><button class="primary">Add</button></form></section><section class="section card"><h2>Overview notes</h2><textarea id="notes" placeholder="Important things to remember...">${escapeHTML(p.notes)}</textarea><p class="hint">Saved on this device; cloud sync runs when connected.</p></section>${p.kind==='writer'?`<section class="section card"><h2>Stories</h2>${(p.stories||[]).map(s=>`<div class="storyline"><strong>${escapeHTML(s.title)}</strong>${button('Open editor','story:'+s.id)}</div>`).join('')}${button('＋ New story','newStory')}</section>`:''}<section class="section card"><h2>Activity history</h2>${p.history.map(h=>`<p class="small">${escapeHTML(h)}</p>`).join('')||'<p class="muted">No saved sessions yet.</p>'}</section>`;
+topicTests.bind(p);$('#next').oninput=e=>{p.next=e.target.value;save()};$('#notes').oninput=e=>{p.notes=e.target.value;save()};$('#addTask').onsubmit=e=>{e.preventDefault();p.tasks.push({id:uid(),text:$('#taskText').value,done:false});save();open(id)};document.querySelectorAll('[data-task]').forEach(e=>e.onchange=()=>{if(e.disabled)return;p.tasks.find(t=>t.id===e.dataset.task).done=e.checked;if(e.checked)logStreak(p);save();open(id)});window.nnpChatGPT?.render()}
 function catchup(id){const p=get(id);if(p?.kind==='lifestyle'){open(id);return;}current='catch';header('Catch me up','Restart after any break');$('#content').innerHTML=`<section class="section card"><h2>${escapeHTML(p.name)}</h2><p>Last opened: ${p.last?new Date(p.last).toLocaleString():'Never'}</p><p><strong>Next:</strong> ${escapeHTML(p.next)}</p><h3>Overview notes</h3><p style="white-space:pre-wrap">${escapeHTML(p.notes)}</p>${p.roadmap?`<h3>ChatGPT learning checkpoint</h3><p>${escapeHTML(p.roadmap.practiceNote)}</p>`:""}<h3>Completed</h3>${p.tasks.filter(t=>t.done).map(t=>`<p>✓ ${escapeHTML(t.text)}</p>`).join('')||'<p>None yet</p>'}<h3>Remaining</h3>${p.tasks.filter(t=>!t.done).map(t=>`<p>○ ${escapeHTML(t.text)}</p>`).join('')||'<p>None yet</p>'}<h3>Previous sessions</h3>${p.history.map(h=>`<p>${escapeHTML(h)}</p>`).join('')||'<p>None yet</p>'}${button('Resume','open:'+id)}</section>`}
 function avatarMarkup(){
   const photo=String(db.profile.photo||'');
@@ -445,10 +446,10 @@ window.nnpApp={getState:()=>structuredClone(db),getInitial:()=>structuredClone(i
 
 // Only the GenAI project is exposed to the optional ChatGPT learning connection.
 window.nnpLearning={
- canSync:()=>!workspaceLocked&&(window.nnpApp.canRefresh()||(current==='career'&&!document.activeElement?.matches('input:not([type=checkbox]),textarea'))),
+ canSync:()=>!workspaceLocked&&!$('#quizBody form:not([data-graded])')&&(window.nnpApp.canRefresh()||(current==='career'&&!document.activeElement?.matches('input:not([type=checkbox]),textarea'))),
  snapshot(){
   const p=get('career');if(!p)return null;
-  return {topics:p.tasks.slice(0,500).map(t=>({title:String(t.text).slice(0,180),completed:!!t.done,roadmapTopic:!!t.roadmapTopic})),progress:pct(p),totalTopics:p.roadmap?.totalTopics??null,completedRoadmapTopics:p.tasks.filter(t=>t.roadmapTopic&&t.done).length,nextTopic:String(p.next||'').slice(0,240),targetDate:p.roadmap?.targetDate||null,sessions:(p.chatgptSessions||[]).slice(0,20),assessments:(p.learningAssessments||[]).slice(0,20)};
+  return {testRequest:topicTests.requestInfo(p),currentTopic:topicTests.next(p)?.text||null,topics:p.tasks.slice(0,500).map(t=>({title:String(t.text).slice(0,180),completed:!!t.done,roadmapTopic:!!t.roadmapTopic,testAvailable:!!(topicTests.eligible(p,t)&&topicTests.available(t)),testRequired:!!(t===topicTests.next(p))})),progress:pct(p),totalTopics:p.roadmap?.totalTopics??null,completedRoadmapTopics:p.tasks.filter(t=>t.roadmapTopic&&t.done).length,nextTopic:String(topicTests.next(p)?.text||p.next||'').slice(0,240),targetDate:p.roadmap?.targetDate||null,sessions:(p.chatgptSessions||[]).slice(0,20),assessments:(p.learningAssessments||[]).slice(0,20)};
  },
  applyUpdates(updates){
   const p=get('career');if(!p||!this.canSync())return false;
@@ -456,16 +457,31 @@ window.nnpLearning={
   let changed=false;
   for(const u of updates){
    if(p.chatgptAppliedIds.includes(u.id))continue;
+   if(u.kind==='test'){
+    const task=p.tasks.find(t=>t.testRequest===u.requestId&&t.text===u.topic);
+    if(task&&topicTests.eligible(p,task)&&!task.activeTest){
+     task.activeTest={rows:u.rows};
+     delete task.testRequest;
+    }
+    p.chatgptAppliedIds.push(u.id);changed=true;continue
+   }
    if(typeof u.topic!=='string'||typeof u.completed!=='boolean'||typeof u.id!=='string')continue;
    const canonical=name=>{const k=topicKey(name);return ({pythontuples:'tuples',tuple:'tuples',pythonsets:'sets',pythonfunctions:'functions',listcomprehensions:'listcomprehension',pythondictionaries:'dictionaries'})[k]||k};
    const matches=p.tasks.filter(t=>canonical(t.text)===canonical(u.topic));
    let task=matches.find(t=>t.roadmapTopic)||matches[0];
    if(!task){task={id:uid(),text:u.topic,done:false};p.tasks.push(task)}
-   if(u.completed)task.done=true;
-   if(u.next_topic)p.next=u.next_topic;
-   const session={topic:u.topic,completed:u.completed,date:u.createdAt,summary:u.session_summary||''};
+   task.learningTopic=true;
+   if(p.roadmap&&!task.roadmapTopic&&p.tasks.filter(t=>t.roadmapTopic).length<p.roadmap.totalTopics){
+    task.roadmapTopic=true;
+    task.roadmapOrder=1+Math.max(0,...p.tasks.map(t=>t.roadmapOrder||0));
+   }
+   if(u.next_topic)task.suggestedNext=u.next_topic;
+   if(u.completed)task.lessonFinished=true;
+   const active=topicTests.next(p);
+   p.next=active?.text||u.next_topic||p.next;
+   const session={topic:u.topic,completed:!!task.done,date:u.createdAt,summary:u.session_summary||''};
    p.chatgptSessions.unshift(session); // Queue receipt time is not necessarily the actual study date.
-   p.history.unshift(new Date(u.createdAt).toLocaleString()+' — ChatGPT: '+u.topic+(u.completed?' completed':' practiced')+(u.session_summary?' · '+u.session_summary:''));
+   p.history.unshift(new Date(u.createdAt).toLocaleString()+' — ChatGPT: '+u.topic+(task.done?' completed':u.completed?' lesson finished · test required':' practiced')+(u.session_summary?' · '+u.session_summary:''));
    if(typeof u.assessment_score==='number')p.learningAssessments.unshift({topic:u.topic,score:u.assessment_score,date:u.createdAt});
    p.chatgptAppliedIds.push(u.id);changed=true;
   }

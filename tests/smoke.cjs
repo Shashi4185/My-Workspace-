@@ -33,7 +33,7 @@ const storage={getItem:k=>items.get(k)||null,setItem:(k,v)=>items.set(k,String(v
 const sandbox={document:doc,localStorage:storage,sessionStorage:storage,console,Intl,Date,URL,Map,Set,structuredClone,setInterval(){},setTimeout(){},clearTimeout(){},alert(){},confirm:()=>true,prompt:()=>null,ResizeObserver:class{constructor(fn){this.fn=fn}observe(){this.fn()}disconnect(){}},MutationObserver:class{observe(){}},location:{reload(){}},matchMedia:()=>({matches:false,addEventListener(){}}),addEventListener(){},scrollTo(){}};
 sandbox.window=sandbox;
 const env=vm.createContext(sandbox);
-for(const f of ['js/lifestyle.js','js/kintsugi.js','js/app.js','js/chatgpt-sync.js'])vm.runInContext(read(f),env,{filename:f});
+for(const f of ['js/lifestyle.js','js/kintsugi.js','js/tests.js','js/app.js','js/chatgpt-sync.js'])vm.runInContext(read(f),env,{filename:f});
 function run(s){return vm.runInContext(s,env)}
 const state=run('window.nnpApp.getState()');
 assert.equal(state.projects.length,4);
@@ -46,6 +46,10 @@ assert(!find('#content').innerHTML.includes('g-p-6ae'));
 run('importGenAi()');
 let career=run("get('career')");
 assert.equal(career.tasks.length,23);
+assert(find('#content').innerHTML.includes('Current · Variables / Data Types'));
+assert(find('#content').innerHTML.includes('Python Operators · Locked'));
+assert.equal(run("topicTests.questions(get('career').tasks[0]).length"),10);
+assert.equal(run("topicTests.eligible(get('career'),get('career').tasks[1])"),false);
 assert.equal(career.tasks.filter(t=>t.done).length,0);
 run("open('writer')");
 assert(find('#content').innerHTML.includes('Writer')||find('#content').innerHTML.includes('story'));
