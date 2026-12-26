@@ -33,7 +33,20 @@
   const label='Version '+current.slice(0,7);
   status.textContent=label;
   let lastCheck=0;
-  async function checkRelease(manual){
+  const edited=new WeakSet();
+  document.addEventListener('input',event=>edited.add(event.target),true);
+  function busy(){
+    return document.hidden || document.querySelector('dialog[open], #quizBody form, [contenteditable="true"]') ||
+      [...document.querySelectorAll('input,textarea,select')].some(field=>edited.has(field)&&
+        !['checkbox','radio','range'].includes(field.type)&&field.value!==field.defaultValue);
+  }
+  async function safeToUpdate(){
+    if(busy())return false;
+    const sync=window.nnpSync;
+    if(sync?.isConnected() && !await sync.flushNow())return false;
+    return !busy();
+  }
+  async function checkRelease(manual,opening=false){
     if(check.disabled)return;
     check.disabled=true;
     lastCheck=Date.now();
@@ -45,12 +58,26 @@
       if(!/^[a-f0-9]{40}$/.test(version))throw Error();
       notice.hidden=version===current;
       status.textContent=notice.hidden?label+' · Up to date':'Update available · '+version.slice(0,7);
-      if(!manual)return;
+      if(!manual){
+        if(!opening||notice.hidden)return;
+        // Avoid repeated reloads while GitHub Pages edges are catching up.
+        if(new URL(location.href).searchParams.get('release')===version)return;
+        if(!await safeToUpdate()){
+          status.textContent='Update ready · Waiting for a safe restart';
+          return;
+        }
+      }else{
       const question=notice.hidden?'You have the latest version. Reload it from the server anyway?':'Install the latest update now?';
       if(!confirm(question+'\n\nFinish any test and save open edits first. Reloading discards unsaved input.'))return;
+      }
       const url=new URL('./index.html',location.href);
       url.searchParams.set('release',version);
       url.searchParams.set('refresh',Date.now());
+      if(!manual){
+        const page=await fetch(url.href,{cache:'no-store',signal:AbortSignal.timeout(12000)});
+        if(!page.ok||!(await page.text()).includes('data-release="'+version+'"'))return;
+        if(!await safeToUpdate())return;
+      }
       location.replace(url.href);
     }catch{
       status.textContent=label+' · Could not check. Reconnect and retry.';
@@ -58,10 +85,15 @@
     }finally{check.disabled=false}
   }
   check.onclick=notice.onclick=()=>checkRelease(true);
-  document.addEventListener('visibilitychange',()=>{
-    if(!document.hidden&&Date.now()-lastCheck>60000)checkRelease(false);
-  });
-  window.addEventListener('online',()=>checkRelease(false));
+  function opened(){
+    if(!document.hidden && Date.now()-lastCheck>1000)checkRelease(false,true);
+  }
+  document.addEventListener('visibilitychange',opened);
+  window.addEventListener('pageshow',opened);
+  window.addEventListener('focus',opened);
+  window.addEventListener('online',opened);
+  window.launchQueue?.setConsumer(opened);
+  // Background polls only announce releases. Never restart mid-session.
   setInterval(()=>{if(!document.hidden)checkRelease(false)},15*60*1000);
-  checkRelease(false);
+  opened();
 })();
