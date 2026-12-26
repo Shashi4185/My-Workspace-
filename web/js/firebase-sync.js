@@ -130,7 +130,13 @@ async function initializeUser(next){
     const incoming=snap.data().revision;if(incoming===revision||busy)return;
     if(dirty){conflict=true;setStatus('Sync conflict','Cloud changed while this device has unsynced work.');return}
     if(!appBridge.canRefresh()){remotePending=true;setStatus('Cloud update available','Open Profile to load the new cloud copy or keep this device.');return}
-    try{const nextRemote=await readCloud();if(token===epoch&&!dirty&&nextRemote.state)adopt(nextRemote)}catch(e){setStatus('Sync paused',friendly(e))}
+    try{const nextRemote=await readCloud();if(token!==epoch||!nextRemote.state||nextRemote.revision<=revision)return;
+      if(dirty||busy||!appBridge.canRefresh()){
+        remotePending=true;
+        setStatus('Cloud update available','Finish editing before loading the new cloud copy.');
+        return
+      }
+      adopt(nextRemote)}catch(e){setStatus('Sync paused',friendly(e))}
   },e=>setStatus('Sync listener failed',friendly(e)));
  }catch(e){
   if(token!==epoch)return;

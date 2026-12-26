@@ -89,3 +89,23 @@ assert.equal(run("focusDate(new Date('2026-12-26T18:30:00Z'))"),'2026-12-27');
 remove();
 assert.equal(run('focusEntries().length'),0);
 console.log('Daily priorities: create, check, edit, date boundary and delete passed.');
+
+// A remote test should appear in place without writing the project back to Firebase.
+run("open('career')");
+const originalFind=doc.querySelector;
+doc.querySelector=s=>['#quizBody form','dialog[open]','#testReply','#taskText'].includes(s)?null:originalFind(s);
+assert(run('window.nnpApp.canRefresh()'));
+const remote=run('window.nnpApp.getState()');
+const lesson=remote.projects.find(p=>p.id==='career');
+lesson.last='2026-01-01T00:00:00.000Z';
+lesson.tasks[0].activeTest={rows:Array.from({length:10},(_,i)=>['Question '+i,'a','b','c'])};
+sandbox.remote=remote;
+run('window.nnpApp.setState(remote)');
+assert(find('#content').innerHTML.includes('Start new test'));
+assert.equal(run("get('career').last"),lesson.last);
+doc.querySelector=s=>s==='#quizBody form'?elem():null;
+assert(!run('window.nnpApp.canRefresh()'));
+doc.querySelector=s=>s==='#testReply'?{value:'draft'}:null;
+assert(!run('window.nnpApp.canRefresh()'));
+doc.querySelector=originalFind;
+console.log('Live lesson refresh and draft protection passed.');
