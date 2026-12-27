@@ -7,11 +7,11 @@ ctx.self=ctx;
 vm.createContext(ctx);
 vm.runInContext(read('vendor/skulpt/skulpt.min.js')+'\n;'+read('vendor/skulpt/skulpt-stdlib.js')+'\n;'+source.slice(source.indexOf('function workerMain'),source.indexOf('async function run('))+';workerMain()',ctx);
 (async()=>{
- for(let i=0;i<23;i++)for(let j=0;j<2;j++){
+ for(let i=0;i<23;i++)for(let j=0;j<5;j++){
   const [q,code,,cases]=practice.challenge(i,j);
   await ctx.onmessage({data:{code,cases:cases.map(c=>c[0])}});
   if(JSON.stringify(ctx.result.values)!==JSON.stringify(cases.map(c=>c[1]))){console.log(q,ctx.result);process.exitCode=1}
  }
- if(!process.exitCode)console.log('46 Python challenges passed')
+ if(!process.exitCode)console.log('115 Python challenges passed')
 })()
 

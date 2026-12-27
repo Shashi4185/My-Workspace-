@@ -159,14 +159,30 @@ function questions(t){
  q((x,y)=>['# '+label+'\nx,y = '+x+','+y+'\nprint('+s+')',f(x,y)])}break;
  }
  const mixed=shuffle(rows.map(row=>[...row,extra(row.slice(1))]));
- mixed[2]=practice.challenge(topic(t),0);
- mixed[7]=practice.challenge(topic(t),1);
+ for(let j=0;j<5;j++)mixed[2*j+1]=practice.challenge(topic(t),j);
  return mixed
 }
 
 function ordered(p){
  if(p.id!=='career')return [];
  return p.tasks.filter(t=>t.roadmapTopic||t.learningTopic).sort((a,b)=>(a.roadmapOrder??Infinity)-(b.roadmapOrder??Infinity))
+}
+function codeRow(row){return row[2]==='python'&&Array.isArray(row[3])}
+// Upgrade unanswered slots on old quizzes, keeping every saved choice and draft.
+function upgrade(t){
+ const test=t.activeTest,k=topic(t);
+ if(!test||k<0||test.rows.length!==10||test.rows.filter(codeRow).length>=5)return false;
+ const rows=test.rows;
+ const used=new Set(rows.map(row=>row[0]));
+ const pool=Array.from({length:5},(_,j)=>practice.challenge(k,j)).filter(row=>!used.has(row[0]));
+ let count=rows.filter(codeRow).length,changed=false;
+ for(const i of [1,3,5,7,9,0,2,4,6,8]){
+  if(count>=5||!pool.length)break;
+  if(codeRow(rows[i])||test.answers?.[i]!=null)continue;
+  rows[i]=pool.shift();count++;changed=true;
+ }
+ if(changed&&!t.testScores?.length)t.firstPrompts=rows.map(row=>row[0]);
+ return changed
 }
 function isLesson(t){return t.roadmapTopic||t.learningTopic}
 function isPython(p,t){return !!p.roadmap&&t.roadmapOrder<=p.roadmap.pythonTopics}
@@ -220,14 +236,14 @@ function panel(p){
  if(p.id!=='career')return '';
  const current=next(p),request=requestInfo(p);
  const ready=ordered(p).filter(t=>eligible(p,t)).sort((a,b)=>Number(b===current)-Number(a===current)||Number(!!a.testScores?.length)-Number(!!b.testScores?.length));
- const message=request?'Create 10 original multiple-choice questions about '+request.topic+'. Use different scenarios and reasoning. Avoid paraphrasing or changing inputs of these earlier exercises: '+JSON.stringify([...request.previous,...(p.tasks.find(t=>t.testRequest===request.id)?.pastQuestions||[])])+'. Return only a JSON array with eight [question, correct answer, wrong answer, wrong answer, wrong answer] rows and two coding rows at positions 3 and 8 formatted [question, sample Python solution, "python", [[input, expected],[input, expected],[input, expected]]]. Each coding question must use def solve(x) with one argument and a returned number, string or list. Use simple Python 3 compatible with Skulpt. No markdown.':'';
+ const message=request?'Create a mixed Python test with 10 original questions about '+request.topic+'. Use different scenarios and reasoning. Avoid paraphrasing or changing inputs of these earlier exercises: '+JSON.stringify([...request.previous,...(p.tasks.find(t=>t.testRequest===request.id)?.pastQuestions||[])])+'. Return only a JSON array with five [question, correct answer, wrong answer, wrong answer, wrong answer] rows at positions 1, 3, 5, 7 and 9 and five coding rows at positions 2, 4, 6, 8 and 10 formatted [question, sample Python solution, "python", [[input, expected],[input, expected],[input, expected]]]. Each coding question must use def solve(x) with one argument and a returned number, string or list. Use simple Python 3 compatible with Skulpt. No markdown.':'';
  return '<section class="section card" aria-labelledby="testsTitle"><h2 id="testsTitle">Tests</h2>'+
  (current?'<div class="lesson-check"><strong>Current · '+escapeHTML(current.text)+'</strong>'+(needsTest(current)?'<p>Submit all 10 answers to continue. Any score counts.</p>':'<p>Finish the lesson first. The next topic unlocks after you submit this test.</p><button type="button" class="primary" id="finishLesson">Mark lesson finished</button>')+'</div>':p.roadmap&&!finished(p)?'<p>Complete your remaining practice tasks to finish Python.</p>':'')+
  (request?'<div class="card" role="status"><strong>'+escapeHTML(request.topic)+' · Test requested</strong><p id="requestSync">Copy the prompt into ChatGPT, then paste its reply below. You can also receive a test through the private app with shared Firebase sync.</p><p hidden id="testPrompt">'+escapeHTML(message)+'</p><div class="actions"><button type="button" class="primary" id="copyTestPrompt">Copy request</button><button type="button" class="secondary" id="cancelTestRequest">Cancel request</button></div><label>ChatGPT reply<textarea id="testReply" rows="3" placeholder="Paste the question array here"></textarea></label><button class="primary" id="loadTest" type="button">Load test</button><p role="alert" id="testError"></p></div>':'')+
  '<div id="quizList">'+(ready.map(t=>{
  const scores=t.testScores||[],canStart=available(t);
  const label=t.testRequest?'Requested':t.activeTest?(t.activeTest.started?'Resume test':'Start new test'):canStart?'Start test':scores.length||t.testsStarted?'Request retake':'Request test';
- return '<div class="actions" style="margin-block:12px"><strong style="flex:1;min-width:10rem">'+(t===current?'Current · ':'')+escapeHTML(t.text)+'</strong><span class="muted">'+(scores.length?'Latest '+scores.at(-1)+'% · Best '+Math.max(...scores)+'%':'10 questions')+'</span><button class="'+(t===current?'primary':'secondary')+'" type="button" data-quiz="'+p.tasks.indexOf(t)+'" '+(!canStart&&request?'disabled':'')+'>'+label+'</button></div>'
+ return '<div class="actions" style="margin-block:12px"><strong style="flex:1;min-width:10rem">'+(t===current?'Current · ':'')+escapeHTML(t.text)+'</strong><span class="muted">'+(scores.length?'Latest '+scores.at(-1)+'% · Best '+Math.max(...scores)+'%':t.activeTest?'10 questions':'5 choice · 5 coding')+'</span><button class="'+(t===current?'primary':'secondary')+'" type="button" data-quiz="'+p.tasks.indexOf(t)+'" '+(!canStart&&request?'disabled':'')+'>'+label+'</button></div>'
  }).join('')||(p.roadmap?'':'<p class="muted">Import the roadmap to start your first test.</p>'))+'</div><div id="quizBody"></div></section>'
 }
 function refresh(p){
@@ -259,7 +275,7 @@ function bind(p){
     const key=q=>q.trim().toLowerCase().replace(/\d+/g,'#').replace(/\s+/g,' ');
     const seen=new Set([...request.previous,...(task.pastQuestions||[])].map(key));
     if(!Array.isArray(rows)||rows.length!==10)throw Error();
-    if(rows.filter(r=>r[2]==='python'&&Array.isArray(r[3])).length!==2)throw Error();
+    if(rows.some((r,i)=>codeRow(r)!==(i%2===1)))throw Error();
     for(const row of rows){
      if(row[2]==='python'&&Array.isArray(row[3])){
       if(row.length!==4||typeof row[0]!=='string'||!row[0].trim()||typeof row[1]!=='string'||JSON.stringify(row).length>3500||row[3].length!==3||row[3].some(c=>!Array.isArray(c)||c.length!==2)||seen.has(key(row[0])))throw Error();
@@ -271,7 +287,7 @@ function bind(p){
     task.activeTest={rows};
     delete task.testRequest;
     refresh(p)
-   }catch{$('#testError').textContent='Use 8 four-choice questions and 2 Python challenges with 3 cases each. Check for duplicates or invalid JSON.'}
+   }catch{$('#testError').textContent='Alternate 5 four-choice questions and 5 Python challenges with 3 cases each. Check for duplicates or invalid JSON.'}
   };
 
   copy.onclick=async()=>{try{await navigator.clipboard.writeText($('#testPrompt').textContent);copy.textContent='Copied'}catch{$('#testPrompt').hidden=false;copy.textContent='Select and copy the text above'}};
@@ -293,6 +309,7 @@ function bind(p){
   task.firstPrompts=rows.map(row=>row[0]);
   task.activeTest={rows};
  }
+ if(upgrade(task))save();
  const rows=task.activeTest.rows;
  if(!task.activeTest.started){
   task.activeTest.started=true;
@@ -306,7 +323,8 @@ function bind(p){
  test.answers??=Array(total).fill(null);
  test.order??=rows.map(()=>shuffle([0,1,2,3]));
  const answers=test.answers;
- const coding=i=>rows[i][2]==='python'&&Array.isArray(rows[i][3]);
+ const coding=i=>codeRow(rows[i]);
+ const countCode=rows.filter(codeRow).length;
  const graded=test.checks??={};
  const answered=i=>coding(i)?typeof answers[i]==='string'&&answers[i].trim()&&typeof graded[i]==='boolean':Number.isInteger(answers[i])&&answers[i]>=0&&answers[i]<4;
  function editor(){
@@ -334,18 +352,18 @@ function bind(p){
  function updateNumbers(){
   page.querySelectorAll('[data-number]').forEach((button,i)=>{
    button.classList.toggle('is-answered',!!answered(i));
-   button.setAttribute('aria-label','Question '+(i+1)+', '+state(i))
+   button.setAttribute('aria-label','Question '+(i+1)+', '+(coding(i)?'write Python code':'multiple choice')+', '+state(i))
   })
  }
  function review(){
   reviewing=true;start=null;
   const left=rows.filter((_,i)=>!answered(i)).length;
   page.innerHTML=`<h3 tabindex="-1">All questions · ${total-left}/${total} answered</h3>
-   <p class="muted">${left?'Select a question to finish or change your answer. Run both coding answers before submitting.':'Review your answers or submit your test.'}</p>
+   <p class="muted">${left?'Select a question to finish or change your answer. Run each coding answer before submitting.':'Review your answers or submit your test.'}</p>
    <div class="quiz-summary">${rows.map(([prompt,...choices],i)=>{
     if(!coding(i)&&choices.length===3)choices.push(extra(choices));
     const reply=coding(i)?answers[i]:choices[answers[i]];
-    return `<button type="button" data-review="${i}"><span class="review-heading"><strong>Question ${i+1}${coding(i)?' · Python':''}</strong><span class="${answered(i)?'ready':''}">${state(i)}</span></span><span class="review-prompt">${escapeHTML(prompt)}</span>${reply!=null?'<span class="review-answer">Your answer · '+escapeHTML(reply)+'</span>':''}</button>`
+    return `<button type="button" data-review="${i}"><span class="review-heading"><strong>Question ${i+1}${coding(i)?' · Write code':' · Multiple choice'}</strong><span class="${answered(i)?'ready':''}">${state(i)}</span></span><span class="review-prompt">${escapeHTML(prompt)}</span>${reply!=null?'<span class="review-answer">Your answer · '+escapeHTML(reply)+'</span>':''}</button>`
    }).join('')}</div>
    <div class="test-actions"><button type="button" class="secondary" data-return>Back to question</button><button class="primary" type="submit" ${left?'disabled':''}>Submit test</button></div>`;
   page.querySelectorAll('[data-review]').forEach(b=>b.onclick=()=>jumpTo(Number(b.dataset.review)));
@@ -371,9 +389,9 @@ function bind(p){
   if(!isCode&&options.length===3)options.push(extra(options));
   const [title,...code]=question.split('\n');
   const last=index===total-1;
-  page.innerHTML=`<div class="test-count">Question ${index+1} of ${total}</div>
-  <div class="quiz-numbers" role="group" aria-label="Jump to question">${rows.map((_,i)=>`<button type="button" data-number="${i}" ${i===index?'aria-current="step"':''}>${i+1}</button>`).join('')}</div>
-  <div class="quiz-guide"><span>Swipe or select a number</span><button type="button" data-all>All questions</button></div>
+  page.innerHTML=`<div class="test-count">Question ${index+1} of ${total} · ${isCode?'Write Python code':'Multiple choice'}</div>
+  <div class="quiz-numbers" role="group" aria-label="Jump to question">${rows.map((_,i)=>`<button type="button" data-number="${i}" data-format="${coding(i)?'code':'choice'}" ${i===index?'aria-current="step"':''}><span>${i+1}</span><small>${coding(i)?'Code':'Choice'}</small></button>`).join('')}</div>
+  <div class="quiz-guide"><span>${total-countCode} choice · ${countCode} coding</span><button type="button" data-all>All questions</button></div>
   <div class="test-rays">${isCode?editor():`<h3 tabindex="-1" id="questionText">${escapeHTML(title)}${code.length?'<code>'+escapeHTML(code.join('\n'))+'</code>':''}</h3>
   <div class="test-options" role="radiogroup" aria-labelledby="questionText">${test.order[index].map((value,i)=>`<label class="test-choice"><input type="radio" name="answer" value="${value}" ${answers[index]===value?'checked':''}><b>${'ABCD'[i]}</b><span>${escapeHTML(options[value])}</span></label>`).join('')}</div>`}</div>
   <div class="test-actions"><button type="button" class="secondary" data-prev ${index===0?'disabled':''}>Previous</button><button class="primary" type="button" data-next>${last?'Review answers':'Next question'}</button></div>`;
@@ -450,5 +468,5 @@ function bind(p){
  body.scrollIntoView({block:'start'});
  };
 }
-return {panel,bind,questions,available,next,tasks,step,needsTest,finished,requestInfo,eligible};
+return {panel,bind,questions,upgrade,available,next,tasks,step,needsTest,finished,requestInfo,eligible};
 })();

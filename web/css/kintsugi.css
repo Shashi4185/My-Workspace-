@@ -106,3 +106,8 @@ body .project-tile[data-project-kind]:hover{border-color:var(--tone)}
 .review-prompt,.review-answer{display:block;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px}
 .review-answer{padding-top:10px;border-top:1px solid var(--border);color:var(--muted)}
 @media(max-width:620px){.quiz-numbers{grid-template-columns:repeat(5,minmax(0,1fr))}.quiz-guide{justify-content:center}}
+.quiz-numbers,.quiz-guide{max-width:760px}
+.quiz-numbers button{display:grid;align-content:center;justify-items:center;gap:2px;min-height:56px}
+.quiz-numbers button small{font-size:.78rem;font-weight:400}
+.quiz-numbers button[data-format=code]:not([aria-current]):not(.is-answered){background:color-mix(in srgb,var(--accent) 10%,var(--panel))}
+@media(max-width:850px){.quiz-numbers{grid-template-columns:repeat(5,minmax(0,1fr))}}

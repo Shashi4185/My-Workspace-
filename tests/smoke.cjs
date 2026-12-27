@@ -114,7 +114,13 @@ const sample=structuredClone(career);
 for(const lesson of sample.tasks){
  const rows=flow.questions(lesson);
  assert.equal(rows.length,10);
- assert.equal(rows.filter(r=>r[2]==='python'&&Array.isArray(r[3])).length,2);
+ assert.equal(rows.filter(r=>r[2]==='python'&&Array.isArray(r[3])).length,5);
+ assert(rows.every((r,i)=>i%2===1?r[2]==='python':r.length===5));
+ const old={...lesson,activeTest:{rows:Array.from({length:10},(_,i)=>['Old '+i,'a','b','c']),answers:[null,2,null,null,null,null,null,null,null,null]}};
+ assert(flow.upgrade(old));
+ assert.equal(old.activeTest.rows[1][0],'Old 1');
+ assert.equal(old.activeTest.rows.filter(r=>r[2]==='python').length,5);
+ assert(!flow.upgrade(old));
  for(const row of rows.filter(r=>r.length===5))assert.equal(new Set(row.slice(1)).size,4);
 }
 assert(!flow.eligible(sample,sample.tasks[0]));
@@ -148,14 +154,17 @@ console.log('Mixed tests, topic gates, missing assessments and Python completion
  }
  const onQuestion=n=>assert(page.innerHTML.includes('Question '+n+' of 10'));
  onQuestion(1);
+ assert.equal((page.innerHTML.match(/<small>Code<\/small>/g)||[]).length,5);
+ assert(page.innerHTML.includes('Multiple choice'));
  gesture(-90,160);onQuestion(1);
  gesture(-80,0);onQuestion(2);
  gesture(85,4);onQuestion(1);
  find('form').onchange({target:{name:'answer',value:'2'}});
- gesture(-80,0);gesture(-80,0);onQuestion(3);
+ gesture(-80,0);onQuestion(2);
+ assert(page.innerHTML.includes('Python code')&&!page.innerHTML.includes('type="radio"'));
  const editor=find('textarea');
  editor.value='def solve(x):\n    return int(x)';editor.oninput();
- gesture(-90,0,true);onQuestion(3);
+ gesture(-90,0,true);onQuestion(2);
  find('[data-all]').onclick();
  assert.equal((page.innerHTML.match(/data-review=/g)||[]).length,10);
  assert(page.innerHTML.includes('1/10 answered'));
@@ -164,7 +173,7 @@ console.log('Mixed tests, topic gates, missing assessments and Python completion
  const previous=topic.testScores.length;
  find('form').onsubmit({preventDefault(){}});
  assert.equal(topic.testScores.length,previous);
- find('[data-return]').onclick();onQuestion(3);
+ find('[data-return]').onclick();onQuestion(2);
  assert(page.innerHTML.includes('return int(x)'));
  assert.equal(topic.activeTest.answers[0],2);
  console.log('Swipe navigation, overview, draft retention and incomplete submission guard passed.');
