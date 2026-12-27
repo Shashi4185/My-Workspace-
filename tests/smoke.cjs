@@ -33,7 +33,7 @@ const storage={getItem:k=>items.get(k)||null,setItem:(k,v)=>items.set(k,String(v
 const sandbox={document:doc,localStorage:storage,sessionStorage:storage,console,Intl,Date,URL,Map,Set,structuredClone,setInterval(){},setTimeout(){},clearTimeout(){},alert(){},confirm:()=>true,prompt:()=>null,ResizeObserver:class{constructor(fn){this.fn=fn}observe(){this.fn()}disconnect(){}},MutationObserver:class{observe(){}},location:{reload(){}},matchMedia:()=>({matches:false,addEventListener(){}}),addEventListener(){},scrollTo(){}};
 sandbox.window=sandbox;
 const env=vm.createContext(sandbox);
-for(const f of ['js/lifestyle.js','js/kintsugi.js','js/tests.js','js/app.js','js/chatgpt-sync.js'])vm.runInContext(read(f),env,{filename:f});
+for(const f of ['js/lifestyle.js','js/kintsugi.js','js/practice.js','js/python.js','js/tests.js','js/app.js','js/chatgpt-sync.js'])vm.runInContext(read(f),env,{filename:f});
 function run(s){return vm.runInContext(s,env)}
 const state=run('window.nnpApp.getState()');
 assert.equal(state.projects.length,4);
@@ -47,7 +47,7 @@ run('importGenAi()');
 let career=run("get('career')");
 assert.equal(career.tasks.length,23);
 assert(find('#content').innerHTML.includes('Current · Variables / Data Types'));
-assert(find('#content').innerHTML.includes('Python Operators · Locked'));
+assert(find('#content').innerHTML.includes('Python Operators</strong><small>Locked'));
 assert.equal(run("topicTests.questions(get('career').tasks[0]).length"),10);
 assert.equal(run("topicTests.eligible(get('career'),get('career').tasks[1])"),false);
 assert.equal(career.tasks.filter(t=>t.done).length,0);
@@ -109,3 +109,27 @@ doc.querySelector=s=>s==='#testReply'?{value:'draft'}:null;
 assert(!run('window.nnpApp.canRefresh()'));
 doc.querySelector=originalFind;
 console.log('Live lesson refresh and draft protection passed.');
+const flow=run('topicTests');
+const sample=structuredClone(career);
+for(const lesson of sample.tasks){
+ const rows=flow.questions(lesson);
+ assert.equal(rows.length,10);
+ assert.equal(rows.filter(r=>r[2]==='python'&&Array.isArray(r[3])).length,2);
+ for(const row of rows.filter(r=>r.length===5))assert.equal(new Set(row.slice(1)).size,4);
+}
+assert(!flow.eligible(sample,sample.tasks[0]));
+sample.tasks[0].lessonFinished=true;
+assert(flow.eligible(sample,sample.tasks[0]));
+assert(!flow.eligible(sample,sample.tasks[1]));
+sample.tasks.forEach(t=>{t.done=true;t.testScores=[80]});
+delete sample.tasks[0].testScores;
+sample.tasks.push({text:'Build a calculator',done:false},{text:'Data handling',roadmapOrder:24,roadmapTopic:true,done:false});
+assert.equal(flow.next(sample),sample.tasks[0]);
+assert(!flow.finished(sample));
+sample.tasks[0].testScores=[0];
+assert(!flow.next(sample));
+assert(!flow.finished(sample));
+sample.tasks[23].done=true;
+assert(flow.finished(sample));
+assert.equal(flow.next(sample).text,'Data handling');
+console.log('Mixed tests, topic gates, missing assessments and Python completion passed.');

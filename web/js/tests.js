@@ -7,6 +7,11 @@ function topic(t){
  const key=topicKey(t.text).replace(/^python(?=tuples$|sets$|functions$|dictionaries$)/,'');
  return [...genAiSeed.completed,...genAiSeed.remaining].findIndex(name=>topicKey(name)===key)
 }
+function extra(options){
+ const n=Number(options[0]);
+ const pool=Number.isSafeInteger(n)?[n+2,n-2,n+3,n+4].map(String):['None of these','TypeError','ValueError','No output'];
+ return pool.find(x=>!options.some(v=>String(v).toLowerCase()===x.toLowerCase()))
+}
 function questions(t){
  const attempt=t.testsStarted||0;
  let index=0;
@@ -153,45 +158,96 @@ function questions(t){
  for(const [label,s,f] of [['Budget left','x-y',(x,y)=>x-y],['Quiz percentage','y*100//x',(x,y)=>Math.floor(y*100/x)],['Pages for x items','(x+y-1)//y',(x,y)=>Math.ceil(x/y)],['Timer seconds','60*x+y',(x,y)=>60*x+y],['Cart subtotal','x*y',(x,y)=>x*y],['Highest score','max([x,y])',x=>x],['Average rounded down','sum([x,y])//2',(x,y)=>Math.floor((x+y)/2)],['Next circular index','(x+1)%y',(x,y)=>(x+1)%y],['Inventory after restock','x+y',(x,y)=>x+y],['Number of full teams','x//y',(x,y)=>Math.floor(x/y)]]){
  q((x,y)=>['# '+label+'\nx,y = '+x+','+y+'\nprint('+s+')',f(x,y)])}break;
  }
- return shuffle(rows)
+ const mixed=shuffle(rows.map(row=>[...row,extra(row.slice(1))]));
+ mixed[2]=practice.challenge(topic(t),0);
+ mixed[7]=practice.challenge(topic(t),1);
+ return mixed
 }
 
 function ordered(p){
  if(p.id!=='career')return [];
  return p.tasks.filter(t=>t.roadmapTopic||t.learningTopic).sort((a,b)=>(a.roadmapOrder??Infinity)-(b.roadmapOrder??Infinity))
 }
-function next(p){return ordered(p).find(t=>!t.done)}
-function eligible(p,t){return p.id==='career'&&(t.roadmapTopic||t.learningTopic)&&(t.done||next(p)===t)}
+function isLesson(t){return t.roadmapTopic||t.learningTopic}
+function isPython(p,t){return !!p.roadmap&&t.roadmapOrder<=p.roadmap.pythonTopics}
+function remaining(p){
+ const lessons=ordered(p).filter(t=>isPython(p,t));
+ return {lessons,tests:lessons.filter(t=>t.done&&!t.testScores?.length),tasks:p.tasks.filter(t=>!isLesson(t)&&!t.done&&t.pythonTask!==false)}
+}
+function finished(p){
+ const {lessons,tests,tasks}=remaining(p);
+ return !!p.roadmap&&lessons.length===p.roadmap.pythonTopics&&lessons.every(t=>t.done)&&!tests.length&&!tasks.length
+}
+function next(p){
+ const all=ordered(p);
+ if(!p.roadmap)return all.find(t=>!t.done);
+ return all.find(t=>isPython(p,t)&&!t.done)||remaining(p).tests[0]||(finished(p)?all.find(t=>!t.done):undefined)
+}
+function needsTest(t){return !!(t&&(t.done||t.lessonFinished||t.activeTest||t.testRequest))}
+function eligible(p,t){
+ return !!(t&&p.id==='career'&&isLesson(t)&&needsTest(t)&&(t.done||next(p)===t)&&(!p.roadmap||isPython(p,t)||finished(p)))
+}
+function step(p){
+ const t=next(p);
+ if(t)return needsTest(t)?'Complete the '+t.text+' test':t.text;
+ if(p.roadmap&&!finished(p))return 'Finish remaining Python tasks';
+ return 'Continue to the next phase'
+}
+function tasks(p){
+ const lessons=ordered(p),current=next(p);
+ const manual=p.tasks.filter(t=>p.id!=='career'||!isLesson(t));
+ const checks=manual.map(t=>`<label class="todo-line"><input type="checkbox" data-task="${escapeHTML(t.id)}" ${t.done?'checked':''}><span>${escapeHTML(t.text)}</span></label>`).join('');
+ if(!lessons.length)return checks;
+ const {tests,tasks}=remaining(p);
+ return `<div class="path-summary"><span>${lessons.filter(t=>t.testScores?.length).length} of ${lessons.length} tests submitted</span><span>${finished(p)?'Python complete':tests.length+' earlier tests due · '+tasks.length+' tasks left'}</span></div>
+ <div class="path-grid">${lessons.map((t,i)=>{
+  const active=t===current,done=t.done&&!!t.testScores?.length,due=eligible(p,t)&&!done;
+  const state=done?'Complete':due?'Test due':active?'Current':'Locked';
+  const icon=done?'✓':state==='Locked'?'<svg width="16" height="18" viewBox="0 0 16 18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="8" width="12" height="9" rx="2"/><path d="M5 8V5a3 3 0 0 1 6 0v3"/></svg>':String(i+1).padStart(2,'0');
+  const action=due?'data-jump-test="'+p.tasks.indexOf(t)+'"':active?'data-jump-lesson':'';
+  const tag=action?'button':'div';
+  return `<${tag} ${action} class="path-unit ${active?'is-current':''} ${done?'is-done':due?'is-due':''}"><span class="path-icon">${icon}</span><span><strong>${escapeHTML(t.text)}</strong><small>${state}${done?' · '+t.testScores.at(-1)+'%':''}</small></span></${tag}>`
+ }).join('')}</div>${manual.length?'<h3>Practice tasks</h3>'+checks:''}`
+}
+
 function available(t){return !!t.activeTest||(!t.testScores?.length&&!t.testsStarted&&topic(t)>=0)}
 function requestInfo(p){
  const t=p.tasks.find(x=>x.testRequest&&eligible(p,x));
  if(!t)return null;
  return {id:t.testRequest,topic:t.text,previous:t.firstPrompts||[],retake:!!(t.testScores?.length||t.testsStarted)}
 }
-function taskState(p,t){
- if(p.id!=='career'||!(t.roadmapTopic||t.learningTopic))return '';
- return 'disabled title="'+(t.done?'Completed':next(p)===t?'Submit the test to complete':'Finish the current test first')+'"';
-}
 function panel(p){
  if(p.id!=='career')return '';
  const current=next(p),request=requestInfo(p);
- const ready=ordered(p).filter(t=>eligible(p,t)).reverse();
- const message=request?'Create 10 original multiple-choice questions about '+request.topic+'. Use different scenarios and reasoning. Avoid paraphrasing or changing inputs of these earlier exercises: '+JSON.stringify([...request.previous,...(p.tasks.find(t=>t.testRequest===request.id)?.pastQuestions||[])])+'. Return only a JSON array of 10 arrays [question, correct answer, wrong answer, wrong answer]. No markdown.':'';
+ const ready=ordered(p).filter(t=>eligible(p,t)).sort((a,b)=>Number(b===current)-Number(a===current)||Number(!!a.testScores?.length)-Number(!!b.testScores?.length));
+ const message=request?'Create 10 original multiple-choice questions about '+request.topic+'. Use different scenarios and reasoning. Avoid paraphrasing or changing inputs of these earlier exercises: '+JSON.stringify([...request.previous,...(p.tasks.find(t=>t.testRequest===request.id)?.pastQuestions||[])])+'. Return only a JSON array with eight [question, correct answer, wrong answer, wrong answer, wrong answer] rows and two coding rows at positions 3 and 8 formatted [question, sample Python solution, "python", [[input, expected],[input, expected],[input, expected]]]. Each coding question must use def solve(x) with one argument and a returned number, string or list. Use simple Python 3 compatible with Skulpt. No markdown.':'';
  return '<section class="section card" aria-labelledby="testsTitle"><h2 id="testsTitle">Tests</h2>'+
- (current?'<p>Submit all 10 answers for <strong>'+escapeHTML(current.text)+'</strong> to unlock the next topic. Any score counts.</p>':'')+
+ (current?'<div class="lesson-check"><strong>Current · '+escapeHTML(current.text)+'</strong>'+(needsTest(current)?'<p>Submit all 10 answers to continue. Any score counts.</p>':'<p>Finish the lesson first. The next topic unlocks after you submit this test.</p><button type="button" class="primary" id="finishLesson">Mark lesson finished</button>')+'</div>':p.roadmap&&!finished(p)?'<p>Complete your remaining practice tasks to finish Python.</p>':'')+
  (request?'<div class="card" role="status"><strong>'+escapeHTML(request.topic)+' · Test requested</strong><p id="requestSync">Copy the prompt into ChatGPT, then paste its reply below. You can also receive a test through the private app with shared Firebase sync.</p><p hidden id="testPrompt">'+escapeHTML(message)+'</p><div class="actions"><button type="button" class="primary" id="copyTestPrompt">Copy request</button><button type="button" class="secondary" id="cancelTestRequest">Cancel request</button></div><label>ChatGPT reply<textarea id="testReply" rows="3" placeholder="Paste the question array here"></textarea></label><button class="primary" id="loadTest" type="button">Load test</button><p role="alert" id="testError"></p></div>':'')+
  '<div id="quizList">'+(ready.map(t=>{
  const scores=t.testScores||[],canStart=available(t);
  const label=t.testRequest?'Requested':t.activeTest?(t.activeTest.started?'Resume test':'Start new test'):canStart?'Start test':scores.length||t.testsStarted?'Request retake':'Request test';
  return '<div class="actions" style="margin-block:12px"><strong style="flex:1;min-width:10rem">'+(t===current?'Current · ':'')+escapeHTML(t.text)+'</strong><span class="muted">'+(scores.length?'Latest '+scores.at(-1)+'% · Best '+Math.max(...scores)+'%':'10 questions')+'</span><button class="'+(t===current?'primary':'secondary')+'" type="button" data-quiz="'+p.tasks.indexOf(t)+'" '+(!canStart&&request?'disabled':'')+'>'+label+'</button></div>'
- }).join('')||'<p class="muted">Import the roadmap to start your first test.</p>')+'</div><div id="quizBody"></div></section>'
+ }).join('')||(p.roadmap?'':'<p class="muted">Import the roadmap to start your first test.</p>'))+'</div><div id="quizBody"></div></section>'
 }
 function refresh(p){
  save();open(p.id);$('#testsTitle')?.scrollIntoView({block:'start'});window.nnpChatGPT?.sync()
 }
 function bind(p){
  const list=$('#quizList'),body=$('#quizBody');
- if(!list)return;
+ if(!list||p.id!=='career')return;
+ const jump=()=>$('#testsTitle')?.scrollIntoView({block:'start'});
+ document.querySelectorAll('[data-jump-lesson], [data-review-test]').forEach(b=>b.onclick=jump);
+ document.querySelectorAll('[data-jump-test]').forEach(b=>b.onclick=()=>{
+  const target=list.querySelector('[data-quiz="'+b.dataset.jumpTest+'"]');
+  if(!target||list.hidden)return body.scrollIntoView({block:'start'});
+  target.scrollIntoView({block:'center'});target.focus();
+ });
+ const finish=$('#finishLesson');
+ if(finish)finish.onclick=()=>{
+  const t=next(p);if(!t||needsTest(t))return;
+  t.lessonFinished=true;p.next=step(p);refresh(p)
+ };
  const copy=$('#copyTestPrompt');
  if(copy){
   $('#loadTest').onclick=()=>{
@@ -203,14 +259,19 @@ function bind(p){
     const key=q=>q.trim().toLowerCase().replace(/\d+/g,'#').replace(/\s+/g,' ');
     const seen=new Set([...request.previous,...(task.pastQuestions||[])].map(key));
     if(!Array.isArray(rows)||rows.length!==10)throw Error();
+    if(rows.filter(r=>r[2]==='python'&&Array.isArray(r[3])).length!==2)throw Error();
     for(const row of rows){
-     if(!Array.isArray(row)||row.length!==4||row.some(v=>typeof v!=='string'||!v.trim()||v.length>650)||new Set(row.slice(1).map(v=>v.trim().toLowerCase())).size!==3||seen.has(key(row[0])))throw Error();
+     if(row[2]==='python'&&Array.isArray(row[3])){
+      if(row.length!==4||typeof row[0]!=='string'||!row[0].trim()||typeof row[1]!=='string'||JSON.stringify(row).length>3500||row[3].length!==3||row[3].some(c=>!Array.isArray(c)||c.length!==2)||seen.has(key(row[0])))throw Error();
+      seen.add(key(row[0]));continue
+     }
+     if(!Array.isArray(row)||row.length!==5||row.some(v=>typeof v!=='string'||!v.trim()||v.length>650)||new Set(row.slice(1).map(v=>v.trim().toLowerCase())).size!==4||seen.has(key(row[0])))throw Error();
      seen.add(key(row[0]))
     }
     task.activeTest={rows};
     delete task.testRequest;
     refresh(p)
-   }catch{$('#testError').textContent='Use 10 new questions with three different choices each. Check for duplicates or invalid JSON.'}
+   }catch{$('#testError').textContent='Use 8 four-choice questions and 2 Python challenges with 3 cases each. Check for duplicates or invalid JSON.'}
   };
 
   copy.onclick=async()=>{try{await navigator.clipboard.writeText($('#testPrompt').textContent);copy.textContent='Copied'}catch{$('#testPrompt').hidden=false;copy.textContent='Select and copy the text above'}};
@@ -239,23 +300,82 @@ function bind(p){
   save()
  }
 
+ const test=task.activeTest;
+ const total=rows.length;
+ if(total!==10)return;
+ test.answers??=Array(total).fill(null);
+ test.order??=rows.map(()=>shuffle([0,1,2,3]));
+ const answers=test.answers;
+ const coding=i=>rows[i][2]==='python'&&Array.isArray(rows[i][3]);
+ const graded=test.checks??={};
+ const answered=i=>coding(i)?typeof answers[i]==='string'&&answers[i].trim()&&typeof graded[i]==='boolean':Number.isInteger(answers[i])&&answers[i]>=0&&answers[i]<4;
+ function editor(){
+  const [q,,,cases]=rows[index];
+  return `<div class="code-card"><div class="code-badge" aria-hidden="true">&lt;/&gt;</div><small>PYTHON · WRITE CODE</small>
+  <h3 tabindex="-1" id="codePrompt">${escapeHTML(q)}</h3><p>Define <code>solve(x)</code> and return your answer.</p>
+  <pre>solve(${escapeHTML(JSON.stringify(cases[0][0]))}) → ${escapeHTML(JSON.stringify(cases[0][1]))}</pre>
+  <textarea aria-label="Python code" spellcheck="false" autocorrect="off" autocapitalize="off" maxlength="3000" rows="7" placeholder="def solve(x):&#10;    # Write your code here">${escapeHTML(answers[index]??'')}</textarea>
+  <div class="code-run"><button class="secondary" type="button" data-run>Run code</button><span role="status">${answered(index)?graded[index]?'All checks passed.':'Not all checks passed.':'Run your code before continuing.'}</span></div></div>`
+ }
+ let index=answers.findIndex(x=>x===null);
+ if(index<0)index=total-1;
  list.hidden=true;
- body.innerHTML='<form><h3>'+escapeHTML(task.text)+'</h3>'+rows.map(([q,...options],i)=>{
- const order=options.map((_,j)=>j);
- for(let j=order.length-1;j>0;j--){const k=Math.floor(Math.random()*(j+1));[order[j],order[k]]=[order[k],order[j]]}
- return '<fieldset style="border:0;padding:0;margin:1rem 0;min-width:0"><legend style="white-space:pre-wrap">'+(i+1)+'. '+escapeHTML(q)+'</legend>'+order.map(j=>'<label style="display:flex;font-size:1rem;color:inherit;align-items:center;gap:10px;padding:10px 0;cursor:pointer;white-space:pre-wrap"><input style="width:auto;margin:0" type="radio" required name="q'+i+'" value="'+j+'">'+escapeHTML(options[j])+'</label>').join('')+'</fieldset>'
- }).join('')+'<button class="primary" type="submit">Submit test</button> <button type="button" class="secondary">Back to tests</button></form>';
- const form=body.querySelector('form'),back=form.querySelector('[type=button]');
- back.onclick=()=>{body.replaceChildren();list.hidden=false;btn.textContent='Resume test';btn.focus();window.nnpChatGPT?.sync()};
+ body.innerHTML='<form class="test-stage"><div class="test-top"><strong>'+escapeHTML(task.text)+'</strong><button type="button" class="secondary" data-close>Save & exit</button></div><div class="test-page"></div></form>';
+ const form=body.querySelector('form'),page=form.querySelector('.test-page');
+ form.querySelector('[data-close]').onclick=()=>{save();body.replaceChildren();list.hidden=false;btn.textContent='Resume test';btn.focus();window.nnpChatGPT?.sync()};
+ function draw(){
+  const [question,...options]=rows[index];
+  const isCode=coding(index);
+  if(!isCode&&options.length===3)options.push(extra(options));
+  const [title,...code]=question.split('\n');
+  const last=index===total-1;
+  page.innerHTML=`<div class="test-count">Question ${index+1} of ${total}</div>
+  <div class="test-meter" aria-hidden="true">${rows.map((_,i)=>'<span class="'+(i===index?'here':answered(i)?'answered':'')+'"></span>').join('')}</div>
+  <div class="test-rays">${isCode?editor():`<h3 tabindex="-1" id="questionText">${escapeHTML(title)}${code.length?'<code>'+escapeHTML(code.join('\n'))+'</code>':''}</h3>
+  <div class="test-options" role="radiogroup" aria-labelledby="questionText">${test.order[index].map((value,i)=>`<label class="test-choice"><input type="radio" name="answer" value="${value}" ${answers[index]===value?'checked':''}><b>${'ABCD'[i]}</b><span>${escapeHTML(options[value])}</span></label>`).join('')}</div>`}</div>
+  <div class="test-actions"><button type="button" class="secondary" data-prev ${index===0?'disabled':''}>Previous</button><button class="primary" type="submit" ${!answered(index)?'disabled':''}>${last?'Submit test':'Next question'}</button></div>`;
+  if(isCode){
+   const input=page.querySelector('textarea'),run=page.querySelector('[data-run]'),status=page.querySelector('[role=status]'),submit=page.querySelector('[type=submit]');
+   const i=index;
+   input.oninput=()=>{
+    answers[i]=input.value;delete graded[i];submit.disabled=true;status.textContent='Run your code before continuing.';save();
+   };
+   input.onkeydown=e=>{
+    if(e.key==='Tab'&&!e.shiftKey){e.preventDefault();input.setRangeText('    ',input.selectionStart,input.selectionEnd,'end');input.oninput()}
+   };
+   run.onclick=async()=>{
+    const code=input.value;
+    if(!code.trim()){input.focus();status.textContent='Enter your function first.';return}
+    run.disabled=true;status.textContent='Running checks…';
+    try{
+     const result=await pythonRunner.run(code,rows[i][3]);
+     if(!input.isConnected||input.value!==code||task.activeTest!==test)return;
+     answers[i]=code;graded[i]=result.ok;submit.disabled=false;
+     status.textContent=result.message+(result.ok?'':' You can revise or continue for zero points.');
+     save()
+    }catch(error){status.textContent=error.message}
+    finally{run.disabled=false}
+   };
+  }
+  page.querySelector('[data-prev]').onclick=()=>{if(index>0){index--;draw()}};
+  page.querySelector('h3').focus({preventScroll:true});
+  body.scrollIntoView({block:'start'});
+ }
+ form.onchange=e=>{
+  if(e.target.name!=='answer')return;
+  answers[index]=Number(e.target.value);
+  page.querySelector('[type=submit]').disabled=false;
+  save();
+ };
+ draw();
  form.onsubmit=event=>{
  event.preventDefault();
- if(!task.activeTest||!eligible(p,task)||!form.reportValidity())return;
- const answers=new FormData(form);
- let correct=0;
- form.querySelectorAll('fieldset').forEach((field,i)=>{
- const ok=answers.get('q'+i)==='0';if(ok)correct++;
- const note=document.createElement('strong');note.textContent=ok?'Correct':'Correct answer: '+rows[i][1];field.append(note);field.disabled=true;
- });
+ if(task.activeTest!==test||!eligible(p,task)||!answered(index))return;
+ if(index<total-1){index++;draw();return}
+ if(answers.length!==10||rows.some((_,i)=>!answered(i)))return;
+ const right=i=>coding(i)?graded[i]:answers[i]===0;
+ const correct=rows.filter((_,i)=>right(i)).length;
+
  const score=Math.round(correct*100/rows.length);
  (task.testScores??=[]).push(score);
  (p.learningAssessments??=[]).unshift({topic:task.text,score,date:new Date().toISOString()});
@@ -264,22 +384,25 @@ function bind(p){
  if(!task.done){
   task.done=true;
   logStreak(p);
-  p.next=next(p)?.text||task.suggestedNext||'Continue to the next phase';
+
   p.history.unshift(new Date().toLocaleString()+' — '+task.text+' completed · '+score+'%');
  }
- save();
- form.querySelector('[type=submit]').remove();form.onsubmit=()=>false;
- const result=form.querySelector('h3');result.textContent=task.text+' · '+correct+'/'+rows.length+' correct · '+score+'%';
- form.dataset.graded='true';
- open(p.id);
+ p.next=step(p);
+ save();open(p.id,true);
  const newList=$('#quizList');newList.hidden=true;
- $('#quizBody').append(form);
- back.onclick=()=>{form.remove();newList.hidden=false;$('#testsTitle').scrollIntoView({block:'start'})};
- result.tabIndex=-1;result.focus();result.scrollIntoView({block:'center'});
+ const result=$('#quizBody');
+ result.innerHTML=`<div class="test-review"><h3 tabindex="-1">${escapeHTML(task.text)} · ${correct}/10 correct · ${score}%</h3><p>${escapeHTML(p.next)}</p><button type="button" class="primary">Back to tests</button>${rows.map(([q,...choices],i)=>{
+  if(coding(i))return '<details><summary>'+(i+1)+'. Python · '+(right(i)?'Correct':'Review')+'</summary><p>'+escapeHTML(q)+'</p>Your code<pre>'+escapeHTML(answers[i])+'</pre>Example solution<pre>'+escapeHTML(choices[0])+'</pre></details>';
+  if(choices.length===3)choices.push(extra(choices));
+  const ok=answers[i]===0;
+  return '<details><summary>'+(i+1)+'. '+(ok?'✓ Correct':'Review')+'</summary><pre>'+escapeHTML(q)+'</pre><p>Your answer: '+escapeHTML(choices[answers[i]])+'</p>'+(ok?'':'<strong>Correct answer: '+escapeHTML(choices[0])+'</strong>')+'</details>'
+ }).join('')}</div>`;
+ result.querySelector('button').onclick=()=>{result.replaceChildren();newList.hidden=false;jump()};
+ result.querySelector('h3').focus();result.scrollIntoView({block:'start'});
  window.nnpChatGPT?.sync();
  };
  body.scrollIntoView({block:'start'});
  };
 }
-return {panel,bind,questions,available,next,taskState,requestInfo,eligible};
+return {panel,bind,questions,available,next,tasks,step,needsTest,finished,requestInfo,eligible};
 })();

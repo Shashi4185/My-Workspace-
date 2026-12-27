@@ -35,3 +35,58 @@ body .project-tile[data-project-kind]:hover{border-color:var(--tone)}
 @media(min-width:1150px){.focus-projects .grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:900px){.k-bottom{grid-template-columns:100%}}
 @media(max-width:620px){.focus-resume{padding-top:115px}.focus-resume::after{background:linear-gradient(transparent,var(--panel) 48%)}.k-summary{padding:16px}.k-ring{width:42px;height:42px}}
+
+/* Topic cards and quiz share the active Kintsugi palette. */
+.path-summary,.test-top,.test-actions,.todo-line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.path-summary{font-size:.92rem;color:var(--muted);margin:12px 0 18px}
+.path-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));gap:10px;margin-bottom:18px}
+.path-unit,.todo-line{padding:15px;background:var(--field);border:1px solid var(--border);border-radius:16px;color:var(--muted)}
+.path-unit{display:flex;align-items:center;gap:12px;text-align:left;min-width:0;font:inherit}
+.path-unit strong,.path-unit small{display:block;overflow-wrap:anywhere}
+.path-unit small{margin-top:3px;font-size:.87rem}
+.path-icon{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:50%;background:var(--panel2);font-weight:700}
+.path-unit.is-current,.path-unit.is-due{color:var(--text);background:color-mix(in srgb,var(--accent) 8%,var(--panel))}
+.path-unit.is-current,.path-unit:hover:is(button){border-color:var(--accent)}
+.path-unit.is-current .path-icon{color:var(--button-text);background:var(--accent)}
+.path-unit.is-due small,.path-unit.is-current small{color:var(--accent)}
+.path-unit.is-done .path-icon,.path-unit.is-done small{color:var(--ok)}
+.todo-line{cursor:pointer;justify-content:flex-start;margin:10px 0;color:var(--text);font-size:1rem}
+.todo-line input{width:20px;height:20px;min-height:0;accent-color:var(--ok);margin:0}
+.todo-line span{flex:1;overflow-wrap:anywhere}
+.todo-line:has(:checked) span{color:var(--ok);text-decoration:line-through}
+.lesson-check{border-left:3px solid var(--accent);padding:14px 18px;background:var(--field);border-radius:0 14px 14px 0;margin:16px 0}
+.lesson-check p{margin:6px 0 10px;color:var(--muted)}
+#quizBody,#testsTitle{scroll-margin-top:100px}
+#quizList[hidden],section:has(#quizBody form) .lesson-check{display:none}
+#quizList>.actions{padding:12px 0;border-bottom:1px solid var(--border)}
+.test-stage{max-width:900px;margin:auto;padding-top:8px}
+.test-count{text-align:center;color:var(--accent);font-size:.92rem;font-weight:700;margin:18px 0 10px}
+.test-meter{display:flex;gap:5px;margin:auto;max-width:440px}
+.test-meter span{flex:1;background:var(--track);height:5px;border-radius:6px}
+.test-meter .answered{background:var(--ok)}
+.test-meter .here{background:var(--accent)}
+.test-rays{padding:clamp(18px,4vw,44px);margin:20px 0;border-radius:24px;background:repeating-conic-gradient(from 5deg,color-mix(in srgb,var(--accent) 6%,transparent) 0deg 7deg,transparent 7deg 14deg),var(--field)}
+#questionText,.test-choice{border:2px solid var(--accent);outline:1px dashed var(--accent);outline-offset:3px;background:var(--panel);color:var(--text);overflow-wrap:anywhere}
+#questionText{border-radius:48px;text-align:center;padding:24px clamp(16px,4vw,42px);font-size:clamp(1.1rem,2.5vw,1.48rem);line-height:1.45;margin:0 0 34px;white-space:pre-wrap}
+#questionText code,.test-review pre{display:block;text-align:left;font:500 .95rem/1.6 monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--field);color:var(--text);padding:14px;border-radius:16px;margin-top:12px}
+.test-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+.test-choice{position:relative;display:flex;align-items:center;gap:12px;padding:10px 18px 10px 10px;min-height:60px;border-radius:32px;cursor:pointer;font-size:1rem;line-height:1.4;white-space:pre-wrap;border-color:var(--border);outline-color:var(--muted)}
+.test-choice input{position:absolute;opacity:0;width:1px;height:1px;min-height:0}
+.test-choice b{display:grid;place-items:center;width:36px;height:36px;flex-shrink:0;background:var(--panel2);color:var(--accent);border-radius:50%}
+.test-choice:hover,.test-choice:focus-within{border-color:var(--accent);outline:2px solid var(--accent)}
+.test-choice:has(:checked){color:var(--button-text);background:var(--accent);border-color:var(--accent);outline-color:var(--accent);font-weight:700}
+.test-choice:has(:checked) b{background:var(--button-text);color:var(--accent)}
+.test-actions button:disabled{opacity:.48;cursor:default}
+.test-review details{padding:14px 0;border-bottom:1px solid var(--border);overflow-wrap:anywhere}
+.test-review summary{cursor:pointer;font-weight:700}
+@media(max-width:650px){.test-options{grid-template-columns:1fr;gap:16px}#questionText{border-radius:24px;padding:16px;margin-bottom:22px}.test-rays{padding:14px}.test-choice{min-height:48px;padding:7px 12px 7px 7px}.test-choice b{width:30px;height:30px}}
+.test-rays:has(.code-card){background:radial-gradient(circle at 8% 20%,color-mix(in srgb,var(--accent) 16%,transparent) 0 12%,transparent 12.3%),radial-gradient(circle at 95% 88%,color-mix(in srgb,var(--ok) 13%,transparent) 0 18%,transparent 18.3%),var(--field);padding-top:56px}
+.code-card{position:relative;max-width:650px;margin:0 auto 8px;padding:44px clamp(14px,4vw,32px) 22px;border-radius:26px;background:var(--panel);border:1px solid var(--accent);box-shadow:5px 6px 0 color-mix(in srgb,var(--accent) 55%,var(--field));text-align:center}
+.code-badge{position:absolute;top:0;left:50%;transform:translate(-50%,-50%);display:grid;place-items:center;width:66px;height:66px;background:var(--accent);border:4px solid var(--panel);outline:1px solid var(--accent);border-radius:50%;font:bold 1.2rem monospace;color:var(--button-text)}
+.code-card small{color:var(--accent);letter-spacing:.13em;font-weight:700}
+#codePrompt{font-size:1.28rem;line-height:1.4;margin:10px auto;overflow-wrap:anywhere}
+.code-card pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.95rem;color:var(--accent)}
+.code-card textarea{resize:vertical;min-height:160px;border-radius:16px;padding:16px;font:1rem/1.55 Consolas,monospace;text-align:left;background:var(--field);color:var(--text);border:1px solid var(--border);tab-size:4}
+.code-card textarea:focus{outline:2px solid var(--accent)}
+.code-run{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px;text-align:left}
+.code-run span{flex:1;min-width:130px;color:var(--muted);font-size:.93rem;overflow-wrap:anywhere}
