@@ -315,30 +315,77 @@ function bind(p){
   <h3 tabindex="-1" id="codePrompt">${escapeHTML(q)}</h3><p>Define <code>solve(x)</code> and return your answer.</p>
   <pre>solve(${escapeHTML(JSON.stringify(cases[0][0]))}) → ${escapeHTML(JSON.stringify(cases[0][1]))}</pre>
   <textarea aria-label="Python code" spellcheck="false" autocorrect="off" autocapitalize="off" maxlength="3000" rows="7" placeholder="def solve(x):&#10;    # Write your code here">${escapeHTML(answers[index]??'')}</textarea>
-  <div class="code-run"><button class="secondary" type="button" data-run>Run code</button><span role="status">${answered(index)?graded[index]?'All checks passed.':'Not all checks passed.':'Run your code before continuing.'}</span></div></div>`
+  <div class="code-run"><button class="secondary" type="button" data-run>Run code</button><span role="status">${answered(index)?graded[index]?'All checks passed.':'Not all checks passed.':'Run your code before submitting.'}</span></div></div>`
  }
- let index=answers.findIndex(x=>x===null);
+ let index=rows.findIndex((_,i)=>!answered(i));
  if(index<0)index=total-1;
  list.hidden=true;
  body.innerHTML='<form class="test-stage"><div class="test-top"><strong>'+escapeHTML(task.text)+'</strong><button type="button" class="secondary" data-close>Save & exit</button></div><div class="test-page"></div></form>';
  const form=body.querySelector('form'),page=form.querySelector('.test-page');
  form.querySelector('[data-close]').onclick=()=>{save();body.replaceChildren();list.hidden=false;btn.textContent='Resume test';btn.focus();window.nnpChatGPT?.sync()};
+ let reviewing=false,start=null;
+ function jumpTo(i){
+  if(i<0||i>=total)return;
+  index=i;draw()
+ }
+ function state(i){
+  return answered(i)?'Answered':coding(i)&&answers[i]?.trim()?'Run code':'Unanswered'
+ }
+ function updateNumbers(){
+  page.querySelectorAll('[data-number]').forEach((button,i)=>{
+   button.classList.toggle('is-answered',!!answered(i));
+   button.setAttribute('aria-label','Question '+(i+1)+', '+state(i))
+  })
+ }
+ function review(){
+  reviewing=true;start=null;
+  const left=rows.filter((_,i)=>!answered(i)).length;
+  page.innerHTML=`<h3 tabindex="-1">All questions · ${total-left}/${total} answered</h3>
+   <p class="muted">${left?'Select a question to finish or change your answer. Run both coding answers before submitting.':'Review your answers or submit your test.'}</p>
+   <div class="quiz-summary">${rows.map(([prompt,...choices],i)=>{
+    if(!coding(i)&&choices.length===3)choices.push(extra(choices));
+    const reply=coding(i)?answers[i]:choices[answers[i]];
+    return `<button type="button" data-review="${i}"><span class="review-heading"><strong>Question ${i+1}${coding(i)?' · Python':''}</strong><span class="${answered(i)?'ready':''}">${state(i)}</span></span><span class="review-prompt">${escapeHTML(prompt)}</span>${reply!=null?'<span class="review-answer">Your answer · '+escapeHTML(reply)+'</span>':''}</button>`
+   }).join('')}</div>
+   <div class="test-actions"><button type="button" class="secondary" data-return>Back to question</button><button class="primary" type="submit" ${left?'disabled':''}>Submit test</button></div>`;
+  page.querySelectorAll('[data-review]').forEach(b=>b.onclick=()=>jumpTo(Number(b.dataset.review)));
+  page.querySelector('[data-return]').onclick=()=>jumpTo(index);
+  page.querySelector('h3').focus({preventScroll:true});body.scrollIntoView({block:'start'});
+ }
+ page.addEventListener('touchstart',e=>{
+  start=!reviewing&&e.touches.length===1&&!e.target.closest('textarea,button,input,select,a')?e.touches[0]:null
+ },{passive:true});
+ page.addEventListener('touchcancel',()=>{start=null});
+ page.addEventListener('touchend',e=>{
+  const from=start;start=null;
+  if(!from||e.touches.length||reviewing)return;
+  const end=e.changedTouches[0],dx=end.clientX-from.clientX,dy=end.clientY-from.clientY;
+  if(Math.abs(dx)<55||Math.abs(dx)<1.6*Math.abs(dy))return;
+  if(e.cancelable)e.preventDefault();
+  if(dx<0&&index===total-1)review();else jumpTo(index+(dx<0?1:-1))
+ },{passive:false});
  function draw(){
+  reviewing=false;start=null;
   const [question,...options]=rows[index];
   const isCode=coding(index);
   if(!isCode&&options.length===3)options.push(extra(options));
   const [title,...code]=question.split('\n');
   const last=index===total-1;
   page.innerHTML=`<div class="test-count">Question ${index+1} of ${total}</div>
-  <div class="test-meter" aria-hidden="true">${rows.map((_,i)=>'<span class="'+(i===index?'here':answered(i)?'answered':'')+'"></span>').join('')}</div>
+  <div class="quiz-numbers" role="group" aria-label="Jump to question">${rows.map((_,i)=>`<button type="button" data-number="${i}" ${i===index?'aria-current="step"':''}>${i+1}</button>`).join('')}</div>
+  <div class="quiz-guide"><span>Swipe or select a number</span><button type="button" data-all>All questions</button></div>
   <div class="test-rays">${isCode?editor():`<h3 tabindex="-1" id="questionText">${escapeHTML(title)}${code.length?'<code>'+escapeHTML(code.join('\n'))+'</code>':''}</h3>
   <div class="test-options" role="radiogroup" aria-labelledby="questionText">${test.order[index].map((value,i)=>`<label class="test-choice"><input type="radio" name="answer" value="${value}" ${answers[index]===value?'checked':''}><b>${'ABCD'[i]}</b><span>${escapeHTML(options[value])}</span></label>`).join('')}</div>`}</div>
-  <div class="test-actions"><button type="button" class="secondary" data-prev ${index===0?'disabled':''}>Previous</button><button class="primary" type="submit" ${!answered(index)?'disabled':''}>${last?'Submit test':'Next question'}</button></div>`;
+  <div class="test-actions"><button type="button" class="secondary" data-prev ${index===0?'disabled':''}>Previous</button><button class="primary" type="button" data-next>${last?'Review answers':'Next question'}</button></div>`;
+  updateNumbers();
+  page.querySelectorAll('[data-number]').forEach(b=>b.onclick=()=>jumpTo(Number(b.dataset.number)));
+  page.querySelector('[data-all]').onclick=review;
+  page.querySelector('[data-next]').onclick=()=>last?review():jumpTo(index+1);
   if(isCode){
-   const input=page.querySelector('textarea'),run=page.querySelector('[data-run]'),status=page.querySelector('[role=status]'),submit=page.querySelector('[type=submit]');
+   const input=page.querySelector('textarea'),run=page.querySelector('[data-run]'),status=page.querySelector('[role=status]');
    const i=index;
    input.oninput=()=>{
-    answers[i]=input.value;delete graded[i];submit.disabled=true;status.textContent='Run your code before continuing.';save();
+    answers[i]=input.value;delete graded[i];updateNumbers();status.textContent='Run your code before submitting.';save();
    };
    input.onkeydown=e=>{
     if(e.key==='Tab'&&!e.shiftKey){e.preventDefault();input.setRangeText('    ',input.selectionStart,input.selectionEnd,'end');input.oninput()}
@@ -350,7 +397,7 @@ function bind(p){
     try{
      const result=await pythonRunner.run(code,rows[i][3]);
      if(!input.isConnected||input.value!==code||task.activeTest!==test)return;
-     answers[i]=code;graded[i]=result.ok;submit.disabled=false;
+     answers[i]=code;graded[i]=result.ok;updateNumbers();
      status.textContent=result.message+(result.ok?'':' You can revise or continue for zero points.');
      save()
     }catch(error){status.textContent=error.message}
@@ -364,14 +411,13 @@ function bind(p){
  form.onchange=e=>{
   if(e.target.name!=='answer')return;
   answers[index]=Number(e.target.value);
-  page.querySelector('[type=submit]').disabled=false;
+  updateNumbers();
   save();
  };
  draw();
  form.onsubmit=event=>{
  event.preventDefault();
- if(task.activeTest!==test||!eligible(p,task)||!answered(index))return;
- if(index<total-1){index++;draw();return}
+ if(!reviewing||task.activeTest!==test||!eligible(p,task))return;
  if(answers.length!==10||rows.some((_,i)=>!answered(i)))return;
  const right=i=>coding(i)?graded[i]:answers[i]===0;
  const correct=rows.filter((_,i)=>right(i)).length;

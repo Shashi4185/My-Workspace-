@@ -133,3 +133,39 @@ sample.tasks[23].done=true;
 assert(flow.finished(sample));
 assert.equal(flow.next(sample).text,'Data handling');
 console.log('Mixed tests, topic gates, missing assessments and Python completion passed.');
+
+// Exercise navigation with synthetic touch events, without touching user data.
+{
+ const page=find('.test-page'),listeners={};
+ page.addEventListener=(name,fn)=>listeners[name]=fn;
+ const topic=sample.tasks[0];
+ topic.activeTest={rows:flow.questions(topic)};
+ flow.bind(sample);
+ find('#quizList').onclick({target:{closest:()=>({dataset:{quiz:'0'}})}});
+ function gesture(dx,dy,editing=false){
+  listeners.touchstart({touches:[{clientX:100,clientY:100}],target:{closest:()=>editing}});
+  listeners.touchend({touches:[],changedTouches:[{clientX:100+dx,clientY:100+dy}]});
+ }
+ const onQuestion=n=>assert(page.innerHTML.includes('Question '+n+' of 10'));
+ onQuestion(1);
+ gesture(-90,160);onQuestion(1);
+ gesture(-80,0);onQuestion(2);
+ gesture(85,4);onQuestion(1);
+ find('form').onchange({target:{name:'answer',value:'2'}});
+ gesture(-80,0);gesture(-80,0);onQuestion(3);
+ const editor=find('textarea');
+ editor.value='def solve(x):\n    return int(x)';editor.oninput();
+ gesture(-90,0,true);onQuestion(3);
+ find('[data-all]').onclick();
+ assert.equal((page.innerHTML.match(/data-review=/g)||[]).length,10);
+ assert(page.innerHTML.includes('1/10 answered'));
+ assert(page.innerHTML.includes('return int(x)'));
+ assert(page.innerHTML.includes('disabled>Submit test'));
+ const previous=topic.testScores.length;
+ find('form').onsubmit({preventDefault(){}});
+ assert.equal(topic.testScores.length,previous);
+ find('[data-return]').onclick();onQuestion(3);
+ assert(page.innerHTML.includes('return int(x)'));
+ assert.equal(topic.activeTest.answers[0],2);
+ console.log('Swipe navigation, overview, draft retention and incomplete submission guard passed.');
+}
