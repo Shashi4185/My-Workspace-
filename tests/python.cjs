@@ -29,6 +29,21 @@ vm.runInContext(read('vendor/skulpt/skulpt.min.js')+'\n;'+read('vendor/skulpt/sk
  assert.equal(JSON.stringify(ctx.result.values),'[4,5]');
  await ctx.onmessage({data:{code:practice.source('x / 0','snippet'),cases:[1]}});
  assert(ctx.result.error.includes('ZeroDivisionError'));
+ for(const [code,expected] of [
+  ['x=[3,1,3]\nprint(type(x))',"<class 'list'>\n"],
+  ['x=[3,1,3]\nprint(len(set(x)))','2\n'],
+  ['print(x)','[3, 1, 3]\n'],
+  ['len(set(x))','2\n'],
+  ['print("hello")\nprint(42)','hello\n42\n']
+ ]){
+  await ctx.onmessage({data:{code,cases:[[3,1,3]],preview:'expression'}});
+  assert.equal(ctx.result.output,expected,code);
+ }
+ await ctx.onmessage({data:{code:'x=[3,1,3]\nprint(type[x])',cases:[[3,1,3]],preview:'expression'}});
+ assert.match(ctx.result.error,/TypeError.*line 2/);
+ await ctx.onmessage({data:{code:'a & b',cases:[[[1,2],[2,3]]],preview:'sets'}});
+ assert.equal(ctx.result.output,'{2}\n');
+ console.log('Standalone Python output, Sets inputs and error locations passed.');
  if(!process.exitCode)console.log('430 Python challenges passed with interpreter samples, console output and errors')
 })()
 

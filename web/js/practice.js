@@ -88,10 +88,12 @@ const setTasks=[
 function source(code,mode){
  if(/^\s*def\s+solve\s*\(/m.test(code)||!mode)return code;
  const prefix=mode==='sets'||mode==='subset'?'    a, b = set(x[0]), set(x[1])\n':'';
- if(mode==='snippet'&&(code.trim().includes('\n')||/^\s*result\s*=/.test(code))){
+ if(code.trim().includes('\n')||/^\s*result\s*=/.test(code)){
   const lines=code.trim().split('\n');
+  lines[lines.length-1]=lines.at(-1).replace(/^print\((.*)\)$/,'result = $1');
   if(!lines.some(s=>/^return\b/.test(s)))lines.push('return result');
-  return 'def solve(x):\n'+lines.map(s=>'    '+s).join('\n')
+  if(mode==='sets')lines[lines.length-1]=lines.at(-1).replace(/^return (.*)$/,'return sorted($1)');
+  return 'def solve(x):\n'+prefix+lines.map(s=>'    '+s).join('\n')
  }
  let expr=code.trim().replace(/^return\s+/,'').replace(/^print\((.*)\)$/,'$1');
  if(mode==='sets')expr='sorted('+expr+')';

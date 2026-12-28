@@ -402,7 +402,8 @@ function bind(p){
   <h3 tabindex="-1" id="codePrompt">${escapeHTML(q)}</h3><p>${guide}</p>
   <pre>${escapeHTML(example)}</pre>
   <textarea aria-label="Python code" spellcheck="false" autocorrect="off" autocapitalize="off" maxlength="3000" rows="${mode&&mode!=='snippet'?3:7}" placeholder="${mode==='snippet'?'# Use x here&#10;result = …':mode?'Your expression':'def solve(x):&#10;    # Write your code here'}">${escapeHTML(answers[index]??'')}</textarea>
-  <div class="code-run"><button class="secondary" type="button" data-run>Run Python</button><span role="status">${answered(index)?graded[index]?'All checks passed.':'Not all checks passed.':'Run your code before submitting.'}</span></div>
+  <div class="code-run"><button class="secondary" type="button" data-preview>Run Python</button><button class="primary" type="button" data-run>Check answer</button></div>
+  <p role="status">${answered(index)?graded[index]?'All checks passed.':'Not all checks passed.':'Run Python shows your output. Check answer grades all three inputs.'}</p>
   <pre class="python-console" data-console aria-label="Python interpreter output" aria-live="polite">${escapeHTML(reports[index]||'Python interpreter · Ready')}</pre></div>`
  }
  let index=rows.findIndex((_,i)=>!answered(i));
@@ -417,7 +418,7 @@ function bind(p){
   index=i;draw()
  }
  function state(i){
-  return answered(i)?'Answered':coding(i)&&answers[i]?.trim()?'Run code':'Unanswered'
+  return answered(i)?'Answered':coding(i)&&answers[i]?.trim()?'Check answer':'Unanswered'
  }
  function updateNumbers(){
   page.querySelectorAll('[data-number]').forEach((button,i)=>{
@@ -429,7 +430,7 @@ function bind(p){
   reviewing=true;start=null;
   const left=rows.filter((_,i)=>!answered(i)).length;
   page.innerHTML=`<h3 tabindex="-1">All questions · ${total-left}/${total} answered</h3>
-   <p class="muted">${left?'Select a question to finish or change your answer. Run each coding answer before submitting.':'Review your answers or submit your test.'}</p>
+   <p class="muted">${left?'Select a question to finish or change your answer. Use Check answer for every coding question before submitting.':'Review your answers or submit your test.'}</p>
    <div class="quiz-summary">${rows.map(([prompt,...choices],i)=>{
     if(!coding(i)&&choices.length===3)choices.push(extra(choices));
     const reply=coding(i)?answers[i]:choices[answers[i]];
@@ -473,9 +474,24 @@ function bind(p){
    const input=page.querySelector('textarea'),run=page.querySelector('[data-run]'),status=page.querySelector('[role=status]');
    const i=index;
    const terminal=page.querySelector('[data-console]');
+   const preview=page.querySelector('[data-preview]');
+   preview.onclick=async()=>{
+    const code=input.value;
+    if(!code.trim()){input.focus();status.textContent='Enter Python code first.';return}
+    preview.disabled=run.disabled=true;
+    status.textContent='Running Python…';
+    try{
+     const data=await pythonRunner.run(code,[rows[i][3][0]],modeFor(i)||'script');
+     if(!input.isConnected||input.value!==code||task.activeTest!==test)return;
+     const output=data.output||'';
+     terminal.textContent=reports[i]=data.error?output+(output&&!output.endsWith('\n')?'\n':'')+data.error:output;
+     status.textContent=data.error?(/\btype\s*\[/.test(code)?'Use type(x) to inspect the type. Square brackets request indexing.':'Python stopped with an error.'):data.truncated?'Output truncated at 32,000 characters.':output?'Output only. Use Check answer to grade.':'No output. Use print(...) to display a value.';
+    }catch(error){status.textContent=error.message}
+    finally{preview.disabled=run.disabled=false}
+   };
    input.oninput=()=>{
     delete reports[i];terminal.textContent='Python interpreter · Ready';
-    answers[i]=input.value;delete graded[i];updateNumbers();status.textContent='Run your code before submitting.';save();
+    answers[i]=input.value;delete graded[i];updateNumbers();status.textContent='Run Python to see output, then check your answer.';save();
    };
    input.onkeydown=e=>{
     if(e.key==='Tab'&&!e.shiftKey){e.preventDefault();input.setRangeText('    ',input.selectionStart,input.selectionEnd,'end');input.oninput()}
@@ -483,7 +499,7 @@ function bind(p){
    run.onclick=async()=>{
     const code=input.value;
     if(!code.trim()){input.focus();status.textContent='Enter your answer first.';return}
-    run.disabled=true;status.textContent='Running checks…';
+    preview.disabled=run.disabled=true;status.textContent='Running checks…';
     try{
      const result=await pythonRunner.run(practice.source(code,modeFor(i)),rows[i][3]);
      if(!input.isConnected||input.value!==code||task.activeTest!==test)return;
@@ -498,7 +514,7 @@ function bind(p){
      status.textContent=result.message+(result.ok?'':' You can revise or continue for zero points.');
      save()
     }catch(error){status.textContent=error.message}
-    finally{run.disabled=false}
+    finally{preview.disabled=run.disabled=false}
    };
   }
   page.querySelector('[data-prev]').onclick=()=>{if(index>0){index--;draw()}};
