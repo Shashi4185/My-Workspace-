@@ -12,6 +12,11 @@ vm.runInContext(read('vendor/skulpt/skulpt.min.js')+'\n;'+read('vendor/skulpt/sk
   await ctx.onmessage({data:{code,cases:cases.map(c=>c[0])}});
   if(JSON.stringify(ctx.result.values)!==JSON.stringify(cases.map(c=>c[1]))){console.log(q,ctx.result);process.exitCode=1}
  }
- if(!process.exitCode)console.log('115 Python challenges passed')
+ const course=vm.runInNewContext(read('js/curriculum.js')+';curriculum');
+ for(const unit of course.topics)for(const [q,code,,cases] of unit.codes){
+  await ctx.onmessage({data:{code,cases:cases.map(c=>c[0])}});
+  assert.equal(JSON.stringify(ctx.result.values),JSON.stringify(cases.map(c=>c[1])),q+' '+JSON.stringify(ctx.result))
+ }
+ if(!process.exitCode)console.log('305 Python challenges passed')
 })()
 

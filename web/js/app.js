@@ -29,8 +29,8 @@ function header(a,b){
 function button(label,action){return `<button class="secondary" data-action="${action}">${label}</button>`}
 // Optional general-purpose learning roadmap; saved account progress remains authoritative.
 const genAiSeed={
- version:'genai-roadmap-template-v1',totalTopics:75,targetDate:'',sourceDate:'',
- phases:['Python Programming','Data Handling','Machine Learning','Deep Learning','NLP and Transformers','Generative AI and LLMs','RAG and AI Agents','Deployment and Job Preparation'],
+ version:'genai-20-v2',totalTopics:23+curriculum.topics.length,targetDate:'',sourceDate:'',
+ phases:curriculum.names,
  completed:[],
  remaining:['Variables / Data Types','Python Operators','Conditional Statements','For / While Loops','Basic Python Programs','Functions','Lists / List Methods','List Slicing','List Comprehension','Tuples','Sets','Dictionaries','Advanced Strings','Lambda Functions','Map / Filter / Reduce','Exception Handling','File Handling / JSON','OOP','Modules / Packages','Iterators / Generators','Decorators','Virtual Environments / Pip','Python Mini Projects'],
  note:'Complete each topic by submitting its test. The remaining phases can be tracked as you learn.'
@@ -44,15 +44,24 @@ function importGenAi(){
   p.history.unshift(new Date().toLocaleString()+' — Added the GenAI learning roadmap.');
   save();open(p.id);
 }
+function upgradeCourse(data){
+ const p=data.projects?.find(x=>x.id==='career');
+ if(p&&p.roadmap?.version!==genAiSeed.version)applyGenAiSeed(p);
+}
 function applyGenAiSeed(p){
   const topics=[...genAiSeed.completed,...genAiSeed.remaining];
-  topics.forEach((name,i)=>{
+  const all=topics.concat(curriculum.topics.map(r=>r.name));
+  all.forEach((name,i)=>{
     let t=p.tasks.find(t=>topicKey(t.text)===topicKey(name));
-    if(!t){t={id:'genai-topic-'+(i+1),text:name,done:i<genAiSeed.completed.length};p.tasks.push(t)}
+    if(!t&&i<topics.length)t=p.tasks.find(x=>x.roadmapTopic&&x.roadmapOrder===i+1);
+    if(!t){t={id:'genai-topic-'+(i+1),text:name,done:i<genAiSeed.completed.length};if(p.tasks.some(x=>x.id===t.id))t.id=uid();p.tasks.push(t)}
     else if(i<genAiSeed.completed.length)t.done=true;
     t.roadmapTopic=true;t.roadmapOrder=i+1;
+    t.phase=i<topics.length?1:2+Math.floor((i-topics.length)/2);
   });
-  p.roadmap={version:genAiSeed.version,totalTopics:genAiSeed.totalTopics,targetDate:genAiSeed.targetDate,sourceDate:genAiSeed.sourceDate,phases:genAiSeed.phases,pythonTopics:topics.length,practiceNote:genAiSeed.note};
+  let extra=0;
+  for(const t of p.tasks)if(t.roadmapTopic&&!t.phase)t.roadmapOrder=all.length+(++extra);
+  p.roadmap={...p.roadmap,version:genAiSeed.version,totalTopics:all.length+extra,targetDate:p.roadmap?.targetDate||"",sourceDate:p.roadmap?.sourceDate||"",phases:genAiSeed.phases,pythonTopics:topics.length,practiceNote:genAiSeed.note};
   if(!p.next||p.next==='Continue learning')p.next='Start Python fundamentals';
 }
 function roadmapDetails(p){
@@ -66,9 +75,13 @@ function roadmapDetails(p){
   <div class="progress"><div style="width:${pct(p)}%"></div></div>
   <p><b>Current roadmap topic:</b> ${escapeHTML(next)}</p>
   <p><b>Target completion:</b> ${escapeHTML(p.roadmap.targetDate||'Not set')}</p>
-  <h3>Eight roadmap phases</h3><ol class="roadmap-phases">${p.roadmap.phases.map((phase,i)=>`<li><span>${escapeHTML(phase)}</span><small>${i===0?(topicTests.finished(p)?'Python complete':'Python in progress'):'Later phase'}</small></li>`).join('')}</ol>
-  ${lessonNotes.library(p.roadmap.phases)}
-  <h3>Catch-up notes</h3><p class="muted">${escapeHTML(p.roadmap.practiceNote)}</p>${(p.chatgptSessions||[]).slice(0,5).map(u=>`<p class="small">${escapeHTML(u.topic)} · ${u.completed?'Completed':'Practiced'}${u.summary?' — '+escapeHTML(u.summary):''}</p>`).join('')}${p.learningAssessments?.length?`<h3>Latest recorded assessment</h3><p>${escapeHTML(p.learningAssessments[0].topic)}: ${p.learningAssessments[0].score}%</p>`:''}<p class="hint">The 23 Python topics are listed below; the other 52 roadmap topics have not been individually imported. Submitting a test marks the topic complete.</p></section>`;
+  <h3>20 roadmap phases</h3><ol class="roadmap-phases">${p.roadmap.phases.map((phase,i)=>{
+   const group=p.tasks.filter(t=>t.phase===i+1);
+   return `<li><a href="#phase-${i+1}">${escapeHTML(phase)}</a><small>${group.filter(t=>t.testScores?.length).length} / ${group.length} tested</small></li>`
+  }).join('')}</ol>
+  <a href="https://youtu.be/IM-1Y9GT0Fw" target="_blank" rel="noopener noreferrer">CodeHelp roadmap ↗</a>
+  ${lessonNotes.library()}
+  <h3>Catch-up notes</h3><p class="muted">${escapeHTML(p.roadmap.practiceNote)}</p>${(p.chatgptSessions||[]).slice(0,5).map(u=>`<p class="small">${escapeHTML(u.topic)} · ${u.completed?'Completed':'Practiced'}${u.summary?' — '+escapeHTML(u.summary):''}</p>`).join('')}${p.learningAssessments?.length?`<h3>Latest recorded assessment</h3><p>${escapeHTML(p.learningAssessments[0].topic)}: ${p.learningAssessments[0].score}%</p>`:''}<p class="hint">Open the current lesson in Tasks for notes and examples. Submitting a test marks the topic complete.</p></section>`;
 }
 function progressLabel(p,detailed=false){
  if(p.kind==='lifestyle')return window.nnpLifestyle.completed(p)+' / 90 days complete · '+pct(p)+'%';
@@ -390,7 +403,7 @@ function profile(){
     const f=e.target.files[0];if(!f)return;
     const r=new FileReader();
     r.onload=()=>{try{const x=JSON.parse(r.result);if(!Array.isArray(x.projects)||!x.profile)throw Error();
-      if(confirm('Replace current data with backup?')){db=x;migrateProjectNames(db);window.nnpLifestyle.ensure(db);save();navigate('home')}
+      if(confirm('Replace current data with backup?')){db=x;migrateProjectNames(db);upgradeCourse(db);window.nnpLifestyle.ensure(db);save();navigate('home')}
     }catch{alert('Invalid backup')}};
     r.readAsText(f)
   };
@@ -474,11 +487,12 @@ mobileMenu.addEventListener('change',()=>setMenu(false));
 $('#brandPhotoButton').onclick=()=>{if(!workspaceLocked)$('#brandPhotoFile').click()};
 $('#brandPhotoFile').onchange=async e=>{const file=e.target.files?.[0];e.target.value='';if(file)await setBrandPhoto(file)};
 $('#brandTitle').onclick=async()=>{if(workspaceLocked)return;const button=$('#brandTitle');button.disabled=true;try{if(window.nnpSync?.isReady())await Promise.race([window.nnpSync.flushNow(),new Promise(resolve=>setTimeout(resolve,1600))]);}catch{}finally{window.location.reload()}};
+upgradeCourse(db);
 if(workspaceLocked)lockWorkspace();else home();
 function learningViewIdle(){
  return current==='career'&&!document.querySelector('#quizBody form')&&!document.querySelector('#testReply')?.value&&!document.querySelector('#taskText')?.value&&!document.activeElement?.matches('input,textarea,select')&&!document.querySelector('dialog[open]');
 }
-window.nnpApp={getState:()=>structuredClone(db),getInitial:()=>structuredClone(initial),getLegacy:()=>{try{return JSON.parse(localStorage.getItem(KEY))||structuredClone(initial)}catch(e){return structuredClone(initial)}},setState(state,{goHome=false}={}){db=structuredClone(state);migrateProjectNames(db);window.nnpLifestyle.ensure(db);if(workspaceLocked)return;if(goHome||current==='home')home();else if(current==='career')open('career',true);else if(current==='projects')projects();else if(current==='today')todayPage();else if(current==='activity')activityPage();else if(current==='profile'&&!$('#profileForm'))profile();else home()},canRefresh:()=>!workspaceLocked&&(learningViewIdle()||['home','projects','activity'].includes(current)||(current==='today'&&!document.querySelector('#focusText')?.value&&!document.activeElement?.matches('#focusText,#focusProject'))||(current==='profile'&&!$('#profileForm'))),refreshProfile(){if(current==='profile'&&!$('#profileForm'))profile()}};
+window.nnpApp={getState:()=>structuredClone(db),getInitial:()=>structuredClone(initial),getLegacy:()=>{try{return JSON.parse(localStorage.getItem(KEY))||structuredClone(initial)}catch(e){return structuredClone(initial)}},setState(state,{goHome=false}={}){db=structuredClone(state);migrateProjectNames(db);upgradeCourse(db);window.nnpLifestyle.ensure(db);if(workspaceLocked)return;if(goHome||current==='home')home();else if(current==='career')open('career',true);else if(current==='projects')projects();else if(current==='today')todayPage();else if(current==='activity')activityPage();else if(current==='profile'&&!$('#profileForm'))profile();else home()},canRefresh:()=>!workspaceLocked&&(learningViewIdle()||['home','projects','activity'].includes(current)||(current==='today'&&!document.querySelector('#focusText')?.value&&!document.activeElement?.matches('#focusText,#focusProject'))||(current==='profile'&&!$('#profileForm'))),refreshProfile(){if(current==='profile'&&!$('#profileForm'))profile()}};
 
 
 // Appearance is saved separately from project data.

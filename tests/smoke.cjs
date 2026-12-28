@@ -33,7 +33,7 @@ const storage={getItem:k=>items.get(k)||null,setItem:(k,v)=>items.set(k,String(v
 const sandbox={document:doc,localStorage:storage,sessionStorage:storage,console,Intl,Date,URL,Map,Set,structuredClone,setInterval(){},setTimeout(){},clearTimeout(){},alert(){},confirm:()=>true,prompt:()=>null,ResizeObserver:class{constructor(fn){this.fn=fn}observe(){this.fn()}disconnect(){}},MutationObserver:class{observe(){}},location:{reload(){}},matchMedia:()=>({matches:false,addEventListener(){}}),addEventListener(){},scrollTo(){}};
 sandbox.window=sandbox;
 const env=vm.createContext(sandbox);
-for(const f of ['js/lifestyle.js','js/kintsugi.js','js/practice.js','js/python.js','js/notes.js','js/tests.js','js/app.js','js/chatgpt-sync.js'])vm.runInContext(read(f),env,{filename:f});
+for(const f of ['js/lifestyle.js','js/kintsugi.js','js/practice.js','js/python.js','js/curriculum.js','js/notes.js','js/tests.js','js/app.js','js/chatgpt-sync.js'])vm.runInContext(read(f),env,{filename:f});
 function run(s){return vm.runInContext(s,env)}
 const state=run('window.nnpApp.getState()');
 assert.equal(state.projects.length,4);
@@ -45,7 +45,7 @@ assert(find('#content').innerHTML.includes('Resume Learning'));
 assert(!find('#content').innerHTML.includes('g-p-6ae'));
 run('importGenAi()');
 let career=run("get('career')");
-assert.equal(career.tasks.length,23);
+assert.equal(career.tasks.length,61);
 assert(find('#content').innerHTML.includes('Current · Variables / Data Types'));
 assert(find('#content').innerHTML.includes('Python Operators</strong><small>Locked'));
 assert.equal(run("topicTests.questions(get('career').tasks[0]).length"),10);
@@ -110,7 +110,7 @@ assert(!run('window.nnpApp.canRefresh()'));
 doc.querySelector=originalFind;
 console.log('Live lesson refresh and draft protection passed.');
 const flow=run('topicTests');
-const sample=structuredClone(career);
+const sample=structuredClone(career);sample.tasks.length=23;
 for(const lesson of sample.tasks){
  const rows=flow.questions(lesson);
  assert.equal(rows.length,10);
@@ -182,7 +182,7 @@ console.log('Mixed tests, topic gates, missing assessments and Python completion
 {
  const p=structuredClone(career);
  const notes=run('lessonNotes');
- p.tasks.forEach((t,i)=>{
+ p.tasks.slice(0,23).forEach((t,i)=>{
   const html=notes.content(p,t,i);
   assert.equal((html.match(/<article>/g)||[]).length,2);
   assert.equal((html.match(/<small>Output/g)||[]).length,2);
@@ -200,9 +200,50 @@ console.log('Mixed tests, topic gates, missing assessments and Python completion
 }
 {
  const notes=run('lessonNotes');
- const library=notes.library(career.roadmap.phases);
- assert.equal(library.split('Show answer').length-1,52);
- assert(library.includes('IM-1Y9GT0Fw'));
+ assert.equal(career.roadmap.phases.length,20);
+ for(const t of career.tasks.slice(23)){
+  const page=notes.content(career,t,-1);
+  assert(page.includes('Hands-on practice')&&page.includes('Worked example'));
+  const rows=flow.questions(t);
+  assert.equal(rows.length,10);assert(flow.available(t));
+  assert.equal(new Set(rows.map(r=>r[0])).size,10);
+  rows.forEach((r,i)=>assert(i%2?r[2]==='python':new Set(r.slice(1)).size===4));
+ }
  assert(notes.content(career,{text:'Tool calling and MCP'},-1).includes('Model Context Protocol'));
  for(let i=0;i<23;i++) assert(notes.content(career,career.tasks[i],i).includes('Show answer'));
+}
+{
+ const old=structuredClone(career);
+ old.tasks.length=23;
+ old.roadmap.version='genai-roadmap-template-v1';
+ old.roadmap.totalTopics=75;
+ old.roadmap.targetDate='2030-03-01';
+ old.tasks.forEach((t,i)=>{delete t.phase;t.done=i<9});
+ old.tasks[0].notes='personal';
+ old.tasks[0].testScores=[40,90];
+ old.tasks[9].activeTest={rows:flow.questions(old.tasks[9]),answers:[0,'draft']};
+ old.tasks.push({id:'own',text:'Personal practice',done:true});
+ const prior=JSON.stringify(old.tasks);
+ const migrate=run('upgradeCourse');
+ migrate({projects:[old]});
+ assert.equal(old.tasks.length,62);
+ assert.equal(old.roadmap.targetDate,'2030-03-01');
+ assert.equal(flow.next(old),old.tasks[9]);
+ assert.equal(old.tasks.filter(t=>t.phase===1&&t.done).length,9);
+ assert.equal(JSON.stringify(old.tasks.slice(0,24).map(({phase,...rest})=>rest)),prior);
+ const once=JSON.stringify(old);
+ migrate({projects:[old]});
+ assert.equal(JSON.stringify(old),once);
+ old.tasks.slice(0,23).forEach(t=>{t.done=true;t.testScores=[70]});
+ for(const t of old.tasks.slice(24)){
+  assert.equal(flow.next(old),t);
+  assert(!flow.eligible(old,t));
+  t.lessonFinished=true;
+  assert(flow.eligible(old,t));
+  assert(run('lessonNotes').content(old,t,-1).includes('Show answer'));
+  t.done=true;t.testScores=[80];
+ }
+ assert(!flow.next(old));
+ assert.equal(run('pct')(old),100);
+ console.log('Migration, saved answers, scores and all 20 phase gates passed.');
 }

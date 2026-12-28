@@ -58,7 +58,7 @@ function check(g){
  return `<section class="study-check"><h3>Check your understanding</h3><p>${escapeHTML(g[6])}</p><details><summary>Show answer</summary><p>${escapeHTML(g[7])}</p></details></section>`
 }
 function content(p,t,index){
- const lesson=lessons[index];
+ const lesson=lessons[index],unit=curriculum.find(t);
  const extra=!lesson&&phases.flat().find(row=>topicKey(row[0])===topicKey(t.text));
  const guide=guides[index];
  const sessions=(p.chatgptSessions||[]).filter(s=>topicKey(s.topic)===topicKey(t.text)&&s.summary).map(s=>s.summary);
@@ -66,13 +66,13 @@ function content(p,t,index){
  const previous=[...(t.firstPrompts||[]),...(t.pastQuestions||[])].slice(0,3);
  const section=(heading,items)=>items.length?'<h3>'+heading+'</h3>'+items.map(x=>'<p class="study-text">'+escapeHTML(x)+'</p>').join(''):'';
  const examples=lesson?[1,5].map(i=>`<article><h3>${escapeHTML(lesson[i])}</h3><pre><code>${escapeHTML(lesson[i+1])}</code></pre><div class="study-output"><small>Output</small><pre>${escapeHTML(lesson[i+2])}</pre></div><p>${escapeHTML(lesson[i+3])}</p></article>`).join(''):(extra?review(extra):'')+section('Practice examples',previous);
- return (lesson?'<p class="study-intro">'+escapeHTML(lesson[0])+'</p>'+explain(guide):'')+section('Saved notes',notes)+examples+(guide?check(guide):'')||'<p>No study notes or examples have been saved for this topic yet.</p>'
+ return (unit?study(unit):'')+(lesson?'<p class="study-intro">'+escapeHTML(lesson[0])+'</p>'+explain(guide):'')+section('Saved notes',notes)+examples+(guide?check(guide):'')||'<p>No study notes or examples have been saved for this topic yet.</p>'
 }
 function show(p,t,index,trigger,onTest){
  const dialog=document.createElement('dialog');
  dialog.className='study-dialog';
  dialog.setAttribute('aria-labelledby','study-title');
- dialog.innerHTML=`<div class="study-head"><div><small>Notes &amp; examples</small><h2 id="study-title">${escapeHTML(t.text)}</h2></div><button type="button" class="secondary" data-dismiss>Close</button></div><div class="study-content">${content(p,t,index)}</div><div class="study-foot"><button type="button" class="primary" data-go-test>View test</button></div>`;
+ dialog.innerHTML=`<div class="study-head"><div><small>Notes &amp; examples</small><h2 id="study-title">${escapeHTML(t.text)}</h2></div><button type="button" class="secondary" data-dismiss>Close</button></div><div class="study-content">${content(p,t,index)}</div><div class="study-foot"><button type="button" class="primary" data-go-test>${t.done||t.lessonFinished?'View test':'Go to lesson checklist'}</button></div>`;
  document.body.append(dialog);
  let jump=false;
  dialog.addEventListener('close',()=>{dialog.remove();if(jump)onTest();else trigger.focus()},{once:true});
@@ -461,13 +461,81 @@ const phases=[
  ]
 ];
 function review([title,idea,example,q,answer]){
- return `<div class="study-check"><p>${escapeHTML(idea)}</p><strong>Example</strong><p>${escapeHTML(example)}</p><strong>Check your understanding</strong><p>${escapeHTML(q)}</p><details><summary>Show answer</summary><p>${escapeHTML(answer)}</p></details></div>`
+ return `<div class="study-check"><p>${escapeHTML(idea)}</p>${example?'<strong>Example</strong><p>'+escapeHTML(example)+'</p>':''}<strong>Check your understanding</strong><p>${escapeHTML(q)}</p><details><summary>Show answer</summary><p>${escapeHTML(answer)}</p></details></div>`
 }
-function library(names){
- return `<details class="phase-library"><summary>Study notes beyond Python · 52 topics</summary>
- <p>Preview any topic here. Complete lessons and tests in Tasks to advance.</p>
- <a href="https://youtu.be/IM-1Y9GT0Fw" target="_blank" rel="noopener noreferrer">Watch CodeHelp’s GenAI engineering roadmap ↗</a>
- ${phases.map((group,i)=>`<details><summary>${i+2} · ${escapeHTML(names[i+1])}</summary>${group.map(row=>`<details><summary>${escapeHTML(row[0])}</summary>${review(row)}</details>`).join('')}</details>`).join('')}</details>`
+const supplements={
+ "Collections and complexity": [
+  "A list scan costs O(n) per lookup. Building a set costs O(n) time and space once, then each membership check averages O(1). For one lookup the conversion may cost more than scanning. For repeated lookups it can save considerable time.",
+  "Why keep a list alongside a set?",
+  "The list preserves display order and repeated items. The set makes membership checks efficient."
+ ],
+ "Search, sorting and traversal": [
+  "Binary search needs a sorted sequence. On a graph, choose traversal based on the goal. A queue explores neighbors in increasing distance, whereas a stack follows one branch deeply. Mark discovered nodes before adding them to avoid duplicate work.",
+  "Will breadth-first search minimize travel time on roads of unequal speed?",
+  "No. It minimizes edge count. For nonnegative travel times use a weighted shortest-path algorithm such as Dijkstra’s."
+ ],
+ "Modular design and automated testing": [
+  "Separate input validation, model calls and response formatting. A fake service lets you test rare failures repeatedly and quickly. A contract check with realistic input catches differences between the fake and the real service.",
+  "Why can every unit test pass while deployment fails?",
+  "Real credentials, response formats and network behavior may differ from the assumptions in a fake."
+ ],
+ "Async requests, streaming and retries": [
+  "Async I/O allows another request to make progress while the current request waits. Limit concurrent calls so a burst cannot consume every connection. A timeout only tells you the caller stopped waiting. The remote operation might still finish.",
+  "A booking request times out. Should a retry use a new request ID?",
+  "Reuse the operation’s idempotency key or check its status first so one booking cannot become two."
+ ],
+ "Privacy, safety and governance": [
+  "Trace information from collection to deletion. Separate identity from analytics, define who can read each record and apply document access filters before retrieval. Treat both model output and retrieved text as untrusted when they reach another system.",
+  "Does a prompt telling the model to respect permissions enforce access control?",
+  "No. The application must check permissions before retrieving data or executing a tool."
+ ],
+ "Inference and open models": [
+  "A rough weight-memory estimate is parameter count times bits per weight divided by eight. A seven-billion-parameter model at four bits needs around 3.5 GB for raw weights. Runtime buffers, quantization metadata and cached attention states add to this.",
+  "Why can a model load successfully and then run out of memory?",
+  "Longer sequences and larger batches require additional working memory during generation."
+ ],
+ "Vision and document understanding": [
+  "Recognition extracts characters, while layout determines which fields belong together. Store location and confidence with each extracted value so a reviewer can inspect uncertain regions. Preserve the original image when permitted to reproduce extraction errors.",
+  "Why can perfect text recognition still give the wrong invoice total?",
+  "A layout error can associate the total label with a neighboring amount."
+ ],
+ "Speech and real-time interaction": [
+  "Split a voice turn into capture, speech detection, transcription, reasoning and playback. Partial transcripts can change. Delay consequential actions until the final transcript is confirmed. Measure both transcript quality and perceived delay.",
+  "How many errors are there if two words are replaced and one is deleted in ten reference words?",
+  "Three edits give a word error rate of 30 percent if this is the minimum edit sequence."
+ ],
+ "Scalable architecture and reliability": [
+  "Queues absorb short spikes but cannot fix sustained overload. If 12 jobs arrive per second and workers complete eight, backlog grows by four per second. Monitor the oldest waiting job as well as queue size.",
+  "What happens if a worker crashes after saving a result but before acknowledging delivery?",
+  "The job may return to the queue. Use a stable operation ID and check for an existing result before repeating work."
+ ],
+ "Capstone release and portfolio": [
+  "A deployable portfolio should make assumptions visible. Record the versions of code, model, prompt and data used to obtain each result. Distinguish a local demonstration from measured production behavior and specify what a reviewer can reproduce.",
+  "Why save failure examples with a release?",
+  "They reveal boundaries and become regression cases when the implementation changes."
+ ],
+ "Resume, applications and mock interviews": [
+  "A useful project claim connects a user problem to a decision and a measured result. Compare like-for-like workloads, state sample size and explain the contribution you personally made. Keep estimates distinct from observations.",
+  "Is a faster response sufficient evidence of a better assistant?",
+  "Check answer quality, cost and failure rates under the same conditions before drawing that conclusion."
+ ]
+};
+function library(){
+ return `<details class="phase-library"><summary>Study library · Preview later lessons</summary>
+ <p>Reading ahead does not unlock tests or change your progress.</p>
+ ${curriculum.names.slice(1).map((name,i)=>`<details><summary>${i+2} · ${escapeHTML(name)}</summary>
+ ${curriculum.topics.slice(i*2,i*2+2).map(unit=>`<details><summary>${escapeHTML(unit.name)}</summary>${study(unit)}</details>`).join('')}</details>`).join('')}</details>`
+}
+function study(unit){
+ const reading=unit.refs.map(([a,b])=>phases[a][b]);
+ if(!reading.length){
+  const [idea,q,a]=supplements[unit.name];
+  reading.push(['How it works',idea,null,q,a]);
+ }
+ return `<section class="study-guide"><h3>Worked example</h3><p>${escapeHTML(unit.example)}</p>
+ <h3>Key concepts</h3><dl>${unit.terms.map(([name,idea])=>`<dt><strong>${escapeHTML(name)}</strong></dt><dd>${escapeHTML(idea)}.</dd>`).join('')}</dl>
+ ${reading.map(row=>'<h3>'+escapeHTML(row[0])+'</h3>'+review(row)).join('')}
+ <aside class="study-tip"><strong>Hands-on practice</strong><p>${escapeHTML(unit.lab)}</p></aside></section>`
 }
 return {show,content,library};
 })();

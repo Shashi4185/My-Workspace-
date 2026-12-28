@@ -133,3 +133,9 @@ body .project-tile[data-project-kind]:hover{border-color:var(--tone)}
 .phase-library summary,.study-check summary,.phase-library a{color:var(--accent);font-weight:600;cursor:pointer;padding:8px 0}
 .phase-library .study-check{padding:0 6px}
 .study-tip p:last-child,.study-check p:last-child{margin-bottom:0}
+
+.course-phase{border-top:1px solid var(--border);padding:10px 0;scroll-margin-top:90px}
+.course-phase summary{padding:10px 0;font-weight:650;cursor:pointer;overflow-wrap:anywhere}
+.course-phase summary small{color:var(--accent);white-space:nowrap}
+.roadmap-phases a{color:inherit;text-underline-offset:4px}
+.study-guide dd{margin:4px 0 14px}
