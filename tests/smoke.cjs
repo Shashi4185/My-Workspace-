@@ -312,3 +312,20 @@ console.log('Mixed tests, topic gates, missing assessments and Python completion
  assert.equal(new Set(course.topics.map(t=>t.name)).size,63);
  console.log('Combined lesson history, active drafts, accuracy and separate test gates passed.');
 }
+
+{
+ const t=structuredClone(career.tasks[10]);
+ const rows=flow.questions(t);
+ assert.equal(new Set(rows.filter(r=>r[2]!=='python').map(r=>r[0].split('\n')[0])).size,5);
+ for(const row of rows.filter(r=>r[2]==='python')){
+  assert.equal(run('practice').source(row[5],row[4]),row[1]);
+ }
+ const old=rows.map((r,i)=>i%2?['Old exercise','def solve(x): return x','python',[]]:['What does this print?\nx, y = 25, 6\nv = {x,y,x,x+y}\nprint(sum(v))','62','1','2','3']);
+ t.activeTest={rows:old.slice(),answers:[1,null,2,null,0,null,null,null,null,null]};
+ assert(flow.upgrade(t));
+ for(const i of [0,2,4])assert.equal(t.activeTest.rows[i],old[i]);
+ for(const i of [1,3,5,6,7,8,9])assert.equal(t.activeTest.rows[i][0],rows[i][0]);
+ assert(!flow.upgrade(t));
+ assert.equal(t.activeTest.answers[4],0);
+ console.log('Sets expressions, varied questions and partial quiz migration passed.');
+}

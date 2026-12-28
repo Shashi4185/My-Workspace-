@@ -14,6 +14,8 @@ function extra(options){
 }
 function questions(t){
  const unit=curriculum.find(t);if(unit)return curriculum.quiz(unit);
+ const k=topic(t);
+ if(k===10)return practice.choices(k).flatMap((row,j)=>[row,practice.challenge(k,j)]);
  const attempt=t.testsStarted||0;
  let index=0;
  const rows=[];
@@ -160,7 +162,8 @@ function questions(t){
  q((x,y)=>['# '+label+'\nx,y = '+x+','+y+'\nprint('+s+')',f(x,y)])}break;
  }
  const mixed=shuffle(rows.map(row=>[...row,extra(row.slice(1))]));
- for(let j=0;j<5;j++)mixed[2*j+1]=practice.challenge(topic(t),j);
+ practice.choices(k).forEach((row,j)=>mixed[j*4]=row);
+ for(let j=0;j<5;j++)mixed[2*j+1]=practice.challenge(k,j);
  return mixed
 }
 
@@ -172,6 +175,18 @@ function codeRow(row){return row[2]==='python'&&Array.isArray(row[3])}
 // Upgrade unanswered slots on old quizzes, keeping every saved choice and draft.
 function upgrade(t){
  const test=t.activeTest,k=topic(t);
+ if(k===10&&test?.rows?.length===10&&!t.testScores?.length&&
+    test.rows.some(r=>r[0].startsWith('What does this print?')&&r[0].includes('v = {x,y,x,x+y}'))){
+  const fresh=questions(t);
+  let changed=false;
+  test.rows.forEach((row,i)=>{
+   if(test.answers?.[i]!=null||row[0]===fresh[i][0])return;
+   test.rows[i]=fresh[i];changed=true;
+   if(test.checks)delete test.checks[i];
+  });
+  if(changed)t.firstPrompts=test.rows.map(row=>row[0]);
+  return changed
+ }
  if(!test||k<0||test.rows.length!==10||test.rows.filter(codeRow).length>=5)return false;
  const rows=test.rows;
  const used=new Set(rows.map(row=>row[0]));
@@ -361,11 +376,17 @@ function bind(p){
  const graded=test.checks??={};
  const answered=i=>coding(i)?typeof answers[i]==='string'&&answers[i].trim()&&typeof graded[i]==='boolean':Number.isInteger(answers[i])&&answers[i]>=0&&answers[i]<4;
  function editor(){
-  const [q,,,cases]=rows[index];
+  const [q,,,cases]=rows[index],mode=rows[index][4]||(topic(task)===10?"expression":"");
+  const input=cases[0][0],output=cases[0][1];
+  const setText=items=>items.length?'{'+items.join(', ')+'}':'set()';
+  const given=mode==='sets'||mode==='subset'?'a = '+setText(input[0])+'\nb = '+setText(input[1]):'x = '+JSON.stringify(input);
+  const expected=mode==='sets'?setText(output):mode==='subset'?(output?'True':'False'):JSON.stringify(output);
+  const guide=mode?'Write a Python expression using the inputs below. No function definition needed.':'Define <code>solve(x)</code> and return your answer.';
+  const example=mode?given+'\nExpected: '+expected:'solve('+JSON.stringify(input)+') → '+expected;
   return `<div class="code-card"><div class="code-badge" aria-hidden="true">&lt;/&gt;</div><small>PYTHON · WRITE CODE</small>
-  <h3 tabindex="-1" id="codePrompt">${escapeHTML(q)}</h3><p>Define <code>solve(x)</code> and return your answer.</p>
-  <pre>solve(${escapeHTML(JSON.stringify(cases[0][0]))}) → ${escapeHTML(JSON.stringify(cases[0][1]))}</pre>
-  <textarea aria-label="Python code" spellcheck="false" autocorrect="off" autocapitalize="off" maxlength="3000" rows="7" placeholder="def solve(x):&#10;    # Write your code here">${escapeHTML(answers[index]??'')}</textarea>
+  <h3 tabindex="-1" id="codePrompt">${escapeHTML(q)}</h3><p>${guide}</p>
+  <pre>${escapeHTML(example)}</pre>
+  <textarea aria-label="Python code" spellcheck="false" autocorrect="off" autocapitalize="off" maxlength="3000" rows="${mode?3:7}" placeholder="${mode?'Your expression':'def solve(x):&#10;    # Write your code here'}">${escapeHTML(answers[index]??'')}</textarea>
   <div class="code-run"><button class="secondary" type="button" data-run>Run code</button><span role="status">${answered(index)?graded[index]?'All checks passed.':'Not all checks passed.':'Run your code before submitting.'}</span></div></div>`
  }
  let index=rows.findIndex((_,i)=>!answered(i));
@@ -443,10 +464,10 @@ function bind(p){
    };
    run.onclick=async()=>{
     const code=input.value;
-    if(!code.trim()){input.focus();status.textContent='Enter your function first.';return}
+    if(!code.trim()){input.focus();status.textContent='Enter your answer first.';return}
     run.disabled=true;status.textContent='Running checks…';
     try{
-     const result=await pythonRunner.run(code,rows[i][3]);
+     const result=await pythonRunner.run(practice.source(code,rows[i][4]||(topic(task)===10?"expression":"")),rows[i][3]);
      if(!input.isConnected||input.value!==code||task.activeTest!==test)return;
      answers[i]=code;graded[i]=result.ok;updateNumbers();
      status.textContent=result.message+(result.ok?'':' You can revise or continue for zero points.');
@@ -489,7 +510,7 @@ function bind(p){
  const newList=$('#quizList');newList.hidden=true;
  const result=$('#quizBody');
  result.innerHTML=`<div class="test-review"><h3 tabindex="-1">${escapeHTML(task.text)} · ${correct}/10 correct · ${score}%</h3><p>${escapeHTML(p.next)}</p><button type="button" class="primary">Back to tests</button> <a class="accuracy-link" href="#accuracy">View overall accuracy</a>${rows.map(([q,...choices],i)=>{
-  if(coding(i))return '<details><summary>'+(i+1)+'. Python · '+(right(i)?'Correct':'Review')+'</summary><p>'+escapeHTML(q)+'</p>Your code<pre>'+escapeHTML(answers[i])+'</pre>Example solution<pre>'+escapeHTML(choices[0])+'</pre></details>';
+  if(coding(i))return '<details><summary>'+(i+1)+'. Python · '+(right(i)?'Correct':'Review')+'</summary><p>'+escapeHTML(q)+'</p>Your code<pre>'+escapeHTML(answers[i])+'</pre>Example solution<pre>'+escapeHTML(choices[4]||choices[0])+'</pre></details>';
   if(choices.length===3)choices.push(extra(choices));
   const ok=answers[i]===0;
   return '<details><summary>'+(i+1)+'. '+(ok?'✓ Correct':'Review')+'</summary><pre>'+escapeHTML(q)+'</pre><p>Your answer: '+escapeHTML(choices[answers[i]])+'</p>'+(ok?'':'<strong>Correct answer: '+escapeHTML(choices[0])+'</strong>')+'</details>'

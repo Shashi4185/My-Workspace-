@@ -52,9 +52,54 @@ const more=[
 ];
 more.forEach((rows,i)=>bank[i].push(...rows));
 
+const concepts=[
+[["A postcode must keep its leading zeros. Which type fits?","str","int","float","bool"],["Fix the input conversion so age + 1 works.","age = int(input())","age = input()","age = str(input())","age = bool(input()) + \"1\""],["Which assignment stores a Boolean?","valid = 3 > 1","valid = \"True\"","valid = 1","valid = None"]],
+[["Which operator finds the leftover items after packing equal boxes?","%","//","**","/"],["Complete the expression for the number of full weeks in days.","days // 7","days % 7","days ** 7","7 / days"],["Which check requires both conditions?","paid and active","paid or active","not paid","paid != active"]],
+[["Which keyword tests another condition after an if fails?","elif","else","then","except"],["A discount starts at age 60. Which comparison includes the boundary?","age >= 60","age > 60","age == 61","age < 60"],["Fix the syntax in the first line.\nif n = 3:","if n == 3:","if n = 3","if n equals 3:","if n == 3"]],
+[["A password prompt repeats until input is valid. Which loop fits directly?","while not valid:","for i in range(1):","if not valid:","while valid:"],["Which statement skips only the rest of this iteration?","continue","break","pass","return"],["How do you visit the integers 1 through 5 inclusive?","range(1, 6)","range(1, 5)","range(5)","range(6, 1)"]],
+[["Which initial value is the identity for a running product?","1","0","-1","None"],["A price includes tax at 10%. Which formula adds that tax to a base price?","price * 1.1","price * 0.1","price + 10","price / 1.1"],["A calculator divides by a user-supplied value. What should it check first?","The divisor is nonzero","The dividend is positive","Both values are odd","The dividend is larger"]],
+[["Which statement sends a value back to the caller?","return total","print(total)","pass","break"],["A function has no return statement. What does its caller receive?","None","0","False","An empty string"],["Which definition makes the second parameter optional?","def greet(name, title=\"\"):","def greet(name, title):","def greet(name=\"\", title):","def greet(name + title):"]],
+[["Which method adds one item to the end of a list?","append","extend with each element","sort","remove"],["You need to change a copy without changing the original list of numbers. Which line works?","b = a.copy()","b = a","b = a.sort()","b = [a]"],["Why does this assignment lose the sorted list?\nitems = items.sort()","sort mutates and returns None","sort always creates a tuple","sort deletes duplicates","sort requires a set"]],
+[["Which slice reverses a sequence?","x[::-1]","x[-1:]","x[:1]","x[::1]"],["A preview should exclude the last two entries. Which slice fits?","x[:-2]","x[-2:]","x[:2]","x[2:]"],["What causes a ValueError in a slice?","A zero step","A negative start","A stop beyond the length","An omitted stop"]],
+[["Which comprehension keeps only positive numbers?","[n for n in x if n > 0]","[n > 0 for n in x]","[n for n in x if n >= 0]","[n if n > 0 for n in x]"],["Where does the output expression go in a basic list comprehension?","Before for","After the final if","Inside the iterable","After the closing bracket"],["You want one result for every input, replacing negatives with zero. Which expression works?","[max(0,n) for n in x]","[n for n in x if n > 0]","[0 for n in x]","[min(0,n) for n in x]"]],
+[["Which expression creates a one-item tuple?","(7,)","(7)","[7]","{7}"],["Why does this fail?\npoint = (3, 4)\npoint[0] = 9","Tuples do not support item assignment","Index zero is invalid","The tuple is empty","Integers cannot be stored"],["Choose the line that unpacks a two-item coordinate.","x, y = point","x = y = point","x + y = point","point = x, y"]],
+[["A registration system needs unique attendee IDs and fast membership checks. Which collection fits?","set","list","tuple","str"],["Fix the empty collection so adding a tag works.\ntags = {}\ntags.add(\"python\")","tags = set()","tags = []","tags = ()","tags = dict()"],["Which statement removes a value safely even when it is missing?","s.discard(9)","s.remove(9)","s.pop(9)","del s[9]"],["Team A has {1, 2, 3} and B has {2, 4}. Which operation keeps members of exactly one team?","A ^ B","A & B","A.union(B)","A - B"],["What happens when this runs?\nseen = {3, 5}\nseen.add(3)\nprint(len(seen))","It prints 2","It prints 3","It raises KeyError","It prints None"]],
+[["Which lookup supplies zero when the key is missing?","d.get(\"qty\", 0)","d[\"qty\"]","d.keys(\"qty\")","d.get(0, \"qty\")"],["How do you iterate over keys and values together?","d.items()","d.values()","d.keys()","d.popitem()"],["Which object can serve as a dictionary key?","A tuple of integers","A list","A dictionary","A mutable set"]],
+[["Which method removes surrounding whitespace?","strip","split","join","lower"],["Combine a list of words with spaces.","' '.join(words)","words.join(' ')","words.split(' ')","str(words)"],["Why is the original unchanged after calling s.upper()?","Strings are immutable","upper only handles digits","upper deletes s","upper returns None"]],
+[["Which lambda doubles its argument?","lambda n: n*2","lambda n = n*2","lambda: n + 2","lambda n: n**2"],["Which keyword selects a sorting rule for sorted()?","key","rule","by","sort"],["What can a Python lambda body contain?","One expression","A for statement","A return statement","A class definition"]],
+[["Which operation selects items by a predicate?","filter","map","reduce","zip"],["Which tool applies a conversion to every item lazily?","map","filter","sum","len"],["Where is reduce imported from in Python 3?","functools","math","itertools","statistics"]],
+[["Which exception should handle an invalid integer string?","ValueError","KeyError","IndexError","ZeroDivisionError"],["Which block normally runs even after a handled error?","finally","else","elif","except KeyError"],["Which keyword explicitly signals an exception?","raise","throw","assertion","catch"]],
+[["Which file mode appends without truncating existing content?","a","w","r","x"],["Which function parses a JSON string?","json.loads","json.dumps","json.dump","str"],["Why use a with block for a file?","It closes the file on block exit","It sorts the contents","It automatically parses JSON","It prevents all errors"]],
+[["Which method initializes a new instance after creation?","__init__","__str__","__len__","__repr__"],["Which assignment stores a name on the current instance?","self.name = name","name = name","self = name","name = self.name"],["A subclass supplies its own version of a parent method. What is this called?","Overriding","Importing","Iteration","Serialization"]],
+[["Which import makes sqrt available directly?","from math import sqrt","import math","import math as m","from sqrt import math"],["What does as do in an import?","Creates a local alias","Installs a package","Changes the module file","Runs pip"],["Which guard runs a demo only when executing the file directly?","if __name__ == \"__main__\":","if __name__ == \"main\":","if __file__ == \"__main__\":","if __module__:"]],
+[["Which keyword pauses a generator and preserves its state?","yield","return","break","pass"],["Which exception signals an exhausted iterator?","StopIteration","IndexError","KeyError","EOFError"],["How can you request the next item with a fallback?","next(it, 0)","it.next(0)","iter(it, 0)","it[0]"]],
+[["What does @log above a function f usually mean?","f = log(f)","log = f(log)","f = log()","f(log())"],["Which helper preserves a wrapped function’s metadata?","functools.wraps","functools.reduce","itertools.chain","math.floor"],["How does a wrapper forward positional and keyword arguments?","f(*args, **kwargs)","f(args, kwargs)","f(**args, *kwargs)","f()"]],
+[["Why use a separate environment per project?","Isolate dependency versions","Encrypt source files","Speed up every program","Publish packages"],["Which command creates a virtual environment named env?","python -m venv env","pip create env","python env install","pip activate env"],["Which requirement pins an exact version?","demo==1.2","demo>=1.2","demo","demo!=1.2"]],
+[["A shopping cart is empty. What should a total function return?","0","None","1","An exception"],["Which design makes a price calculation easiest to test?","A pure function taking prices","Reading input inside every calculation","Printing instead of returning","A hidden global total"],["Which check prevents a negative item quantity?","qty >= 0","qty != 0","qty < 0","qty <= 0"]]
+];
+function choices(k){return structuredClone(concepts[k])}
+const setTasks=[
+ ['A visitor log x contains repeated IDs. Write an expression for the number of unique visitors.','len(set(x))',[[[3,1,3],2],[[],0],[[8,8,8],1]]],
+ ['Find the IDs in both groups a and b.','a & b',[[[[1,2,3],[2,4]],[2]],[[[2],[3]],[]],[[[4,1],[1,4]],[1,4]]]],
+ ['Which students in a have not submitted work? Set b contains the students who submitted.','a - b',[[[[2,5,6],[5]],[2,6]],[[[3],[3]],[]],[[[4],[]],[4]]]],
+ ['Are all required skills in a present in b? Give a Boolean expression.','a <= b',[[[[1,2],[1,2,3]],true],[[[3],[2]],false],[[[4],[4]],true]]],
+ ['Find the users who attended exactly one of two sessions a and b.','a ^ b',[[[[1,2],[2,3]],[1,3]],[[[2],[2]],[]],[[[],[1,5]],[1,5]]]]
+];
+function source(code,mode){
+ if(/^\s*def\s+solve\s*\(/m.test(code)||!mode)return code;
+ const prefix=mode==='sets'||mode==='subset'?'    a, b = set(x[0]), set(x[1])\n':'';
+ let expr=code.trim().replace(/^return\s+/,'').replace(/^print\((.*)\)$/,'$1');
+ if(mode==='sets')expr='sorted('+expr+')';
+ return 'def solve(x):\n'+prefix+'    return '+expr
+}
+function setChallenge(j){
+ const [prompt,expr,cases]=setTasks[j],mode=j===0?'expression':j===3?'subset':'sets';
+ return [prompt,source(expr,mode),'python',JSON.parse(JSON.stringify(cases)),mode,expr]
+}
 function challenge(i,j){
+ if(i===10)return setChallenge(j);
  const [prompt,expr,a,b,c,d,e,f]=bank[i][j];
  return [prompt,'def solve(x):\n    '+(expr.startsWith('!')?expr.slice(1):'return '+expr),'python',[[a,b],[c,d],[e,f]]]
 }
-return {challenge};
+return {challenge,choices,source};
 })();
