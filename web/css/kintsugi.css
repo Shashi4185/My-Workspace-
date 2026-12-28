@@ -126,3 +126,10 @@ body .project-tile[data-project-kind]:hover{border-color:var(--tone)}
 .study-output small{color:var(--ok)}
 .study-text{white-space:pre-wrap}
 .study-foot{justify-content:flex-end;border-top:1px solid var(--border)}
+.study-tip,.study-check,.phase-library{background:var(--field);padding:16px;border-radius:16px;margin:14px 0;line-height:1.6;overflow-wrap:anywhere}
+.study-tip{border-inline-start:3px solid var(--accent)}
+.study-guide h3{margin-top:18px}
+.phase-library details{margin-top:10px;border-top:1px solid var(--border);padding:6px 0 0 10px}
+.phase-library summary,.study-check summary,.phase-library a{color:var(--accent);font-weight:600;cursor:pointer;padding:8px 0}
+.phase-library .study-check{padding:0 6px}
+.study-tip p:last-child,.study-check p:last-child{margin-bottom:0}

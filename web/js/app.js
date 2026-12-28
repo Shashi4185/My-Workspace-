@@ -67,6 +67,7 @@ function roadmapDetails(p){
   <p><b>Current roadmap topic:</b> ${escapeHTML(next)}</p>
   <p><b>Target completion:</b> ${escapeHTML(p.roadmap.targetDate||'Not set')}</p>
   <h3>Eight roadmap phases</h3><ol class="roadmap-phases">${p.roadmap.phases.map((phase,i)=>`<li><span>${escapeHTML(phase)}</span><small>${i===0?(topicTests.finished(p)?'Python complete':'Python in progress'):'Later phase'}</small></li>`).join('')}</ol>
+  ${lessonNotes.library(p.roadmap.phases)}
   <h3>Catch-up notes</h3><p class="muted">${escapeHTML(p.roadmap.practiceNote)}</p>${(p.chatgptSessions||[]).slice(0,5).map(u=>`<p class="small">${escapeHTML(u.topic)} · ${u.completed?'Completed':'Practiced'}${u.summary?' — '+escapeHTML(u.summary):''}</p>`).join('')}${p.learningAssessments?.length?`<h3>Latest recorded assessment</h3><p>${escapeHTML(p.learningAssessments[0].topic)}: ${p.learningAssessments[0].score}%</p>`:''}<p class="hint">The 23 Python topics are listed below; the other 52 roadmap topics have not been individually imported. Submitting a test marks the topic complete.</p></section>`;
 }
 function progressLabel(p,detailed=false){

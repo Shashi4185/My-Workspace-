@@ -198,3 +198,11 @@ console.log('Mixed tests, topic gates, missing assessments and Python completion
  assert(notes.content(p,{text:'Custom',notes:'<b>safe</b>'},-1).includes('&lt;b&gt;'));
  console.log('Topic notes, examples and access rules passed.');
 }
+{
+ const notes=run('lessonNotes');
+ const library=notes.library(career.roadmap.phases);
+ assert.equal(library.split('Show answer').length-1,52);
+ assert(library.includes('IM-1Y9GT0Fw'));
+ assert(notes.content(career,{text:'Tool calling and MCP'},-1).includes('Model Context Protocol'));
+ for(let i=0;i<23;i++) assert(notes.content(career,career.tasks[i],i).includes('Show answer'));
+}
