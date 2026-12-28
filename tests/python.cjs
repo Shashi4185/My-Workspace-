@@ -17,6 +17,6 @@ vm.runInContext(read('vendor/skulpt/skulpt.min.js')+'\n;'+read('vendor/skulpt/sk
   await ctx.onmessage({data:{code,cases:cases.map(c=>c[0])}});
   assert.equal(JSON.stringify(ctx.result.values),JSON.stringify(cases.map(c=>c[1])),q+' '+JSON.stringify(ctx.result))
  }
- if(!process.exitCode)console.log('305 Python challenges passed')
+ if(!process.exitCode)console.log('430 Python challenges passed')
 })()
 

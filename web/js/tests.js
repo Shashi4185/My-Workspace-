@@ -196,13 +196,13 @@ function finished(p){
  return !!p.roadmap&&lessons.length===p.roadmap.pythonTopics&&lessons.every(t=>t.done)&&!tests.length&&!tasks.length
 }
 function next(p){
- const all=ordered(p);
+ const all=ordered(p).filter(t=>!t.legacyGroup);
  if(!p.roadmap)return all.find(t=>!t.done);
  return all.find(t=>isPython(p,t)&&!t.done)||remaining(p).tests[0]||(finished(p)?all.find(t=>!t.done):undefined)
 }
 function needsTest(t){return !!(t&&(t.done||t.lessonFinished||t.activeTest||t.testRequest))}
 function eligible(p,t){
- return !!(t&&p.id==='career'&&isLesson(t)&&needsTest(t)&&(t.done||next(p)===t)&&(!p.roadmap||isPython(p,t)||finished(p)))
+ return !!(t&&p.id==='career'&&isLesson(t)&&needsTest(t)&&(t.done||t.legacyGroup&&(t.activeTest||t.testRequest)||next(p)===t)&&(!p.roadmap||isPython(p,t)||finished(p)))
 }
 function step(p){
  const t=next(p);
@@ -211,20 +211,20 @@ function step(p){
  return p.roadmap?'Roadmap complete':'Continue to the next phase'
 }
 function tasks(p){
- const lessons=ordered(p),current=next(p);
+ const lessons=ordered(p),current=next(p),tracked=lessons.filter(t=>!t.legacyGroup);
  const manual=p.tasks.filter(t=>p.id!=='career'||!isLesson(t));
  const checks=manual.map(t=>`<label class="todo-line"><input type="checkbox" data-task="${escapeHTML(t.id)}" ${t.done?'checked':''}><span>${escapeHTML(t.text)}</span></label>`).join('');
  if(!lessons.length)return checks;
  const {tests,tasks}=remaining(p);
- return `<div class="path-summary"><span>${lessons.filter(t=>t.testScores?.length).length} of ${lessons.length} tests submitted</span><span>${finished(p)?'Python complete':tests.length+' earlier tests due · '+tasks.length+' tasks left'}</span></div>
+ return `<div class="path-summary"><span>${tracked.filter(t=>t.testScores?.length).length} of ${tracked.length} tests submitted</span><span>${finished(p)?'Python complete':tests.length+' earlier tests due · '+tasks.length+' tasks left'}</span></div>
  ${[...new Set(lessons.map(t=>t.phase))].map(phase=>{
  const group=lessons.filter(t=>t.phase===phase);
- return `<details class="course-phase" id="phase-${phase||0}" ${group.includes(current)||!phase?'open':''}><summary>${phase?String(phase).padStart(2,'0')+' · '+escapeHTML(curriculum.names[phase-1]):'Other lessons'} <small>${group.filter(t=>t.testScores?.length).length}/${group.length}</small></summary><div class="path-grid">${group.map(t=>{
+ return `<details class="course-phase" id="phase-${phase||0}" ${group.includes(current)||!phase?'open':''}><summary>${phase?String(phase).padStart(2,'0')+' · '+escapeHTML(curriculum.names[phase-1]):phase===0?'Previous combined lessons':'Other lessons'} <small>${group.filter(t=>t.testScores?.length).length}/${group.length}</small></summary><div class="path-grid">${group.map(t=>{
   const i=lessons.indexOf(t);
   const active=t===current,done=t.done&&!!t.testScores?.length,due=eligible(p,t)&&!done;
-  const state=done?'Complete':due?'Test due':active?'Current':'Locked';
+  const state=t.legacyGroup&&!done&&!due?'Saved notes':done?'Complete':due?'Test due':active?'Current':'Locked';
   const icon=done?'✓':state==='Locked'?'<svg width="16" height="18" viewBox="0 0 16 18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="8" width="12" height="9" rx="2"/><path d="M5 8V5a3 3 0 0 1 6 0v3"/></svg>':String(i+1).padStart(2,'0');
-  const action=done||due||active?'aria-haspopup="dialog" data-notes="'+p.tasks.indexOf(t)+'"':active?'data-jump-lesson':'';
+  const action=t.legacyGroup||done||due||active?'aria-haspopup="dialog" data-notes="'+p.tasks.indexOf(t)+'"':active?'data-jump-lesson':'';
   const tag=action?'button':'div';
   return `<${tag} ${action} class="path-unit ${active?'is-current':''} ${done?'is-done':due?'is-due':''}"><span class="path-icon">${icon}</span><span><strong>${escapeHTML(t.text)}</strong><small>${state}${done?' · '+t.testScores.at(-1)+'%':''}${done||due||active?' · Notes &amp; examples':''}</small></span></${tag}>`
  }).join('')}</div></details>`}).join('')}${manual.length?'<h3>Practice tasks</h3>'+checks:''}`
@@ -284,7 +284,7 @@ function bind(p){
  document.querySelectorAll('[data-jump-lesson], [data-review-test]').forEach(b=>b.onclick=jump);
  document.querySelectorAll('[data-notes]').forEach(b=>b.onclick=()=>{
   const i=Number(b.dataset.notes),t=p.tasks[i];
-  if(!eligible(p,t)&&t!==next(p))return;
+  if(!t.legacyGroup&&!eligible(p,t)&&t!==next(p))return;
   lessonNotes.show(p,t,topic(t),b,()=>{
    if(!needsTest(t))return jump();
    const target=list.querySelector('[data-quiz="'+i+'"]');

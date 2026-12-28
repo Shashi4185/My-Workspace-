@@ -59,7 +59,7 @@ function check(g){
 }
 function content(p,t,index){
  const lesson=lessons[index],unit=curriculum.find(t);
- const extra=!lesson&&phases.flat().find(row=>topicKey(row[0])===topicKey(t.text));
+ const extra=!lesson&&!unit&&phases.flat().find(row=>topicKey(row[0])===topicKey(t.text));
  const guide=guides[index];
  const sessions=(p.chatgptSessions||[]).filter(s=>topicKey(s.topic)===topicKey(t.text)&&s.summary).map(s=>s.summary);
  const notes=[...new Set([t.notes,...sessions].filter(Boolean))];
@@ -524,7 +524,7 @@ function library(){
  return `<details class="phase-library"><summary>Study library · Preview later lessons</summary>
  <p>Reading ahead does not unlock tests or change your progress.</p>
  ${curriculum.names.slice(1).map((name,i)=>`<details><summary>${i+2} · ${escapeHTML(name)}</summary>
- ${curriculum.topics.slice(i*2,i*2+2).map(unit=>`<details><summary>${escapeHTML(unit.name)}</summary>${study(unit)}</details>`).join('')}</details>`).join('')}</details>`
+ ${curriculum.topics.filter(unit=>unit.phase===i+2).map(unit=>`<details><summary>${escapeHTML(unit.name)}</summary>${study(unit)}</details>`).join('')}</details>`).join('')}</details>`
 }
 function study(unit){
  const reading=unit.refs.map(([a,b])=>phases[a][b]);

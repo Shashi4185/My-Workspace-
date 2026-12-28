@@ -29,7 +29,7 @@ function header(a,b){
 function button(label,action){return `<button class="secondary" data-action="${action}">${label}</button>`}
 // Optional general-purpose learning roadmap; saved account progress remains authoritative.
 const genAiSeed={
- version:'genai-20-v2',totalTopics:23+curriculum.topics.length,targetDate:'',sourceDate:'',
+ version:'genai-20-v3',totalTopics:23+curriculum.topics.length,targetDate:'',sourceDate:'',
  phases:curriculum.names,
  completed:[],
  remaining:['Variables / Data Types','Python Operators','Conditional Statements','For / While Loops','Basic Python Programs','Functions','Lists / List Methods','List Slicing','List Comprehension','Tuples','Sets','Dictionaries','Advanced Strings','Lambda Functions','Map / Filter / Reduce','Exception Handling','File Handling / JSON','OOP','Modules / Packages','Iterators / Generators','Decorators','Virtual Environments / Pip','Python Mini Projects'],
@@ -51,17 +51,32 @@ function upgradeCourse(data){
 function applyGenAiSeed(p){
   const topics=[...genAiSeed.completed,...genAiSeed.remaining];
   const all=topics.concat(curriculum.topics.map(r=>r.name));
+  const former=new Map();
+  p.tasks=p.tasks.filter(t=>{
+    if(!t.roadmapTopic||!curriculum.groups.some(g=>g.name===t.text))return true;
+    former.set(t.text,t);
+    if(!t.done&&!t.lessonFinished&&!t.testScores?.length&&!t.activeTest&&!t.testRequest&&!t.testsStarted&&!t.notes&&!t.pastQuestions?.length&&!t.firstPrompts?.length){
+      (p.previousRoadmapTasks??=[]).push(t);
+      return false;
+    }
+    t.legacyGroup=true;t.roadmapTopic=false;t.learningTopic=true;t.phase=0;
+    delete t.roadmapOrder;
+    return true;
+  });
   all.forEach((name,i)=>{
+    const unit=curriculum.topics[i-topics.length];
     let t=p.tasks.find(t=>topicKey(t.text)===topicKey(name));
     if(!t&&i<topics.length)t=p.tasks.find(x=>x.roadmapTopic&&x.roadmapOrder===i+1);
-    if(!t){t={id:'genai-topic-'+(i+1),text:name,done:i<genAiSeed.completed.length};if(p.tasks.some(x=>x.id===t.id))t.id=uid();p.tasks.push(t)}
+    if(!t){t={id:unit?'genai-unit-'+topicKey(name):'genai-topic-'+(i+1),text:name,done:i<genAiSeed.completed.length};if(p.tasks.some(x=>x.id===t.id))t.id=uid();p.tasks.push(t)}
     else if(i<genAiSeed.completed.length)t.done=true;
     t.roadmapTopic=true;t.roadmapOrder=i+1;
-    t.phase=i<topics.length?1:2+Math.floor((i-topics.length)/2);
+    t.phase=unit?.phase||1;
+    const prior=former.get(unit?.previous);
+    if(prior&&(prior.done||prior.lessonFinished))t.lessonFinished=true;
   });
   let extra=0;
   for(const t of p.tasks)if(t.roadmapTopic&&!t.phase)t.roadmapOrder=all.length+(++extra);
-  p.roadmap={...p.roadmap,version:genAiSeed.version,totalTopics:all.length+extra,targetDate:p.roadmap?.targetDate||"",sourceDate:p.roadmap?.sourceDate||"",phases:genAiSeed.phases,pythonTopics:topics.length,practiceNote:genAiSeed.note};
+  p.roadmap={...p.roadmap,version:genAiSeed.version,totalTopics:all.length+extra,targetDate:p.roadmap?.targetDate||"",sourceDate:p.roadmap?.sourceDate||"",phases:genAiSeed.phases,pythonTopics:topics.length,practiceNote:p.roadmap?.practiceNote||genAiSeed.note};
   if(!p.next||p.next==='Continue learning')p.next='Start Python fundamentals';
 }
 function roadmapDetails(p){
@@ -71,11 +86,11 @@ function roadmapDetails(p){
   const pythonDone=p.tasks.filter(t=>t.roadmapTopic&&t.roadmapOrder<=p.roadmap.pythonTopics&&t.done).length;
   const next=topicTests.step(p);
   return `<section class="section card learning-card"><h2>GenAI learning roadmap</h2>
-  <div class="learning-metrics"><div><span class="muted">Overall progress</span><strong>${pct(p)}%</strong><span>${done} / ${p.roadmap.totalTopics} lessons</span></div><div><span class="muted">Python phase</span><strong>${pythonDone} / ${p.roadmap.pythonTopics}</strong><span>${Math.max(0,p.roadmap.totalTopics-done)} lessons remaining</span></div></div>
+  <div class="learning-metrics"><div><span class="muted">Overall progress</span><strong>${pct(p)}%</strong><span>${done} / ${p.roadmap.totalTopics} topics</span></div><div><span class="muted">Python phase</span><strong>${pythonDone} / ${p.roadmap.pythonTopics}</strong><span>${Math.max(0,p.roadmap.totalTopics-done)} topics remaining</span></div></div>
   <div class="progress"><div style="width:${pct(p)}%"></div></div>
   <p><b>Current roadmap topic:</b> ${escapeHTML(next)}</p>
   <p><b>Target completion:</b> ${escapeHTML(p.roadmap.targetDate||'Not set')}</p>
-  <h3>20 roadmap phases</h3><p class="muted">61 assessed lessons include 23 Python lessons and 38 later lessons. The study library groups the original 52 reference topics into 27 lessons and adds 11 new lessons.</p><ol class="roadmap-phases">${p.roadmap.phases.map((phase,i)=>{
+  <h3>20 roadmap phases</h3><p class="muted">86 individual topics · 23 Python topics and 63 later topics. Each topic has its own notes, example and 10-question test.</p><ol class="roadmap-phases">${p.roadmap.phases.map((phase,i)=>{
    const group=p.tasks.filter(t=>t.phase===i+1);
    return `<li><a href="#phase-${i+1}">${escapeHTML(phase)}</a><small>${group.filter(t=>t.testScores?.length).length} / ${group.length} tested</small></li>`
   }).join('')}</ol>

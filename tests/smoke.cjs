@@ -45,7 +45,7 @@ assert(find('#content').innerHTML.includes('Resume Learning'));
 assert(!find('#content').innerHTML.includes('g-p-6ae'));
 run('importGenAi()');
 let career=run("get('career')");
-assert.equal(career.tasks.length,61);
+assert.equal(career.tasks.length,86);
 assert(find('#content').innerHTML.includes('Current · Variables / Data Types'));
 assert(find('#content').innerHTML.includes('Python Operators</strong><small>Locked'));
 assert.equal(run("topicTests.questions(get('career').tasks[0]).length"),10);
@@ -226,7 +226,7 @@ console.log('Mixed tests, topic gates, missing assessments and Python completion
  const prior=JSON.stringify(old.tasks);
  const migrate=run('upgradeCourse');
  migrate({projects:[old]});
- assert.equal(old.tasks.length,62);
+ assert.equal(old.tasks.length,87);
  assert.equal(old.roadmap.targetDate,'2030-03-01');
  assert.equal(flow.next(old),old.tasks[9]);
  assert.equal(old.tasks.filter(t=>t.phase===1&&t.done).length,9);
@@ -264,7 +264,51 @@ console.log('Mixed tests, topic gates, missing assessments and Python completion
  assert(view.includes('90%')&&view.includes('50%'));
  assert.equal(flow.accuracy({id:'writer'}),'');
  const units=run('curriculum.topics');
- assert.equal(units.filter(u=>u.refs.length).length,27);
+ assert(units.every(u=>u.refs.length<=1));
+ assert.equal(units.filter(u=>u.refs.length).length,52);
  assert.equal(new Set(units.flatMap(u=>u.refs)).size,52);
  console.log('Accuracy, retakes, drafts and roadmap coverage passed.');
+}
+{
+ const course=run('curriculum');
+ const prior=structuredClone(career);
+ prior.roadmap.version='genai-20-v2';
+ prior.roadmap.totalTopics=61;
+ prior.tasks=prior.tasks.filter(t=>!course.find(t)?.previous);
+ for(const [i,g] of course.groups.entries()){
+  prior.tasks.push({text:g.name,roadmapTopic:true,phase:5,id:'group-'+i,done:false});
+ }
+ assert.equal(prior.tasks.length,61);
+ prior.tasks.slice(0,29).forEach(t=>{t.done=true;t.testScores=[80]});
+ const completed=prior.tasks.find(t=>t.id==='group-0');
+ Object.assign(completed,{notes:'Study log',lessonFinished:true,done:true,testScores:[60,90]});
+ const draft=prior.tasks.find(t=>t.id==='group-1');
+ draft.lessonFinished=true;
+ draft.activeTest={rows:flow.questions(draft),answers:[1,'def solve(x): return x']};
+ const saved=JSON.stringify(draft.activeTest);
+ const migrate=run('upgradeCourse');
+ migrate({projects:[prior]});
+ assert.equal(prior.tasks.filter(t=>t.roadmapTopic).length,86);
+ assert.equal(new Set(prior.tasks.map(t=>t.id)).size,prior.tasks.length);
+ assert.equal(prior.roadmap.totalTopics,86);
+ assert.equal(completed.notes,'Study log');
+ assert.equal(JSON.stringify(draft.activeTest),saved);
+ assert(flow.eligible(prior,draft));
+ assert(flow.accuracy(prior).includes('247 / 310 correct'));
+ assert(flow.tasks(prior).includes('Previous combined lessons'));
+ const child=flow.next(prior);
+ assert.equal(child.text,'NumPy arrays and shapes');
+ assert(child.lessonFinished&&!child.done&&!child.testScores);
+ assert(flow.eligible(prior,child));
+ assert.equal(flow.questions(child).length,10);
+ child.testScores=[90];child.done=true;
+ assert.equal(flow.next(prior).text,'Indexing and broadcasting');
+ const snapshot=JSON.stringify(prior);
+ migrate({projects:[prior]});
+ assert.equal(JSON.stringify(prior),snapshot);
+ const refs=course.topics.flatMap(t=>t.refs);
+ assert.equal(refs.length,52);
+ assert.equal(course.topics.length,63);
+ assert.equal(new Set(course.topics.map(t=>t.name)).size,63);
+ console.log('Combined lesson history, active drafts, accuracy and separate test gates passed.');
 }
