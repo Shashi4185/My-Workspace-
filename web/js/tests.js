@@ -175,6 +175,19 @@ function codeRow(row){return row[2]==='python'&&Array.isArray(row[3])}
 // Upgrade unanswered slots on old quizzes, keeping every saved choice and draft.
 function upgrade(t){
  const test=t.activeTest,k=topic(t);
+ if(test?.rows?.length===10&&!t.testScores?.length&&curriculum.find(t)&&
+    test.rows.some(r=>r[0].startsWith('Which concept fits this requirement?'))){
+  const fresh=questions(t);
+  let changed=false;
+  test.rows.forEach((row,i)=>{
+   if(test.answers?.[i]!=null||row[0]===fresh[i][0])return;
+   if(!row[0].startsWith('Which concept fits this requirement?')&&!row[0].startsWith('Given a nonempty list x of integers representing '))return;
+   test.rows[i]=fresh[i];changed=true;
+   if(test.checks)delete test.checks[i];
+  });
+  if(changed)t.firstPrompts=test.rows.map(row=>row[0]);
+  return changed
+ }
  if(k===10&&test?.rows?.length===10&&!t.testScores?.length&&
     test.rows.some(r=>r[0].startsWith('What does this print?')&&r[0].includes('v = {x,y,x,x+y}'))){
   const fresh=questions(t);
@@ -278,7 +291,7 @@ function panel(p){
  if(p.id!=='career')return '';
  const current=next(p),request=requestInfo(p);
  const ready=ordered(p).filter(t=>eligible(p,t)).sort((a,b)=>Number(b===current)-Number(a===current)||Number(!!a.testScores?.length)-Number(!!b.testScores?.length));
- const message=request?'Create a mixed GenAI developer test with Python coding exercises with 10 original questions about '+request.topic+'. Use different scenarios and reasoning. Avoid paraphrasing or changing inputs of these earlier exercises: '+JSON.stringify([...request.previous,...(p.tasks.find(t=>t.testRequest===request.id)?.pastQuestions||[])])+'. Return only a JSON array with five [question, correct answer, wrong answer, wrong answer, wrong answer] rows at positions 1, 3, 5, 7 and 9 and five coding rows at positions 2, 4, 6, 8 and 10 formatted [question, sample Python solution, "python", [[input, expected],[input, expected],[input, expected]]]. Each coding question must use def solve(x) with one argument and a returned number, string or list. Use simple Python 3 compatible with Skulpt. No markdown.':'';
+ const message=request?'Create a mixed GenAI developer test with Python coding exercises with 10 original questions about '+request.topic+'. Every question must exercise this exact topic. Vary the formats across debugging, selecting an approach, predicting behavior, correcting mistakes and applied scenarios. Each coding challenge must solve a real problem in this topic. Avoid generic list operations with renamed inputs. Avoid paraphrasing or changing inputs of these earlier exercises: '+JSON.stringify([...request.previous,...(p.tasks.find(t=>t.testRequest===request.id)?.pastQuestions||[])])+'. Return only a JSON array with five [question, correct answer, wrong answer, wrong answer, wrong answer] rows at positions 1, 3, 5, 7 and 9 and five coding rows at positions 2, 4, 6, 8 and 10 formatted [question, sample Python solution, "python", [[input, expected],[input, expected],[input, expected]]]. Each coding question must use def solve(x) with one argument and a returned number, string or list. Use simple Python 3 compatible with Skulpt. No markdown.':'';
  return '<section class="section card" aria-labelledby="testsTitle"><h2 id="testsTitle">Tests</h2>'+
  (current?'<div class="lesson-check"><strong>Current · '+escapeHTML(current.text)+'</strong>'+(needsTest(current)?'<p>Submit all 10 answers to continue. Any score counts.</p>':'<p>Finish the lesson first. The next topic unlocks after you submit this test.</p><button type="button" class="primary" id="finishLesson">Mark lesson finished</button>')+'</div>':p.roadmap&&!finished(p)?'<p>Complete your remaining practice tasks to finish Python.</p>':'')+
  (request?'<div class="card" role="status"><strong>'+escapeHTML(request.topic)+' · Test requested</strong><p id="requestSync">Copy the prompt into ChatGPT, then paste its reply below. You can also receive a test through the private app with shared Firebase sync.</p><p hidden id="testPrompt">'+escapeHTML(message)+'</p><div class="actions"><button type="button" class="primary" id="copyTestPrompt">Copy request</button><button type="button" class="secondary" id="cancelTestRequest">Cancel request</button></div><label>ChatGPT reply<textarea id="testReply" rows="3" placeholder="Paste the question array here"></textarea></label><button class="primary" id="loadTest" type="button">Load test</button><p role="alert" id="testError"></p></div>':'')+
@@ -372,22 +385,25 @@ function bind(p){
  test.order??=rows.map(()=>shuffle([0,1,2,3]));
  const answers=test.answers;
  const coding=i=>codeRow(rows[i]);
+ const modeFor=i=>rows[i][4]||(topic(task)===5?'':topic(task)===10?'expression':'snippet');
+ const reports={};
  const countCode=rows.filter(codeRow).length;
  const graded=test.checks??={};
  const answered=i=>coding(i)?typeof answers[i]==='string'&&answers[i].trim()&&typeof graded[i]==='boolean':Number.isInteger(answers[i])&&answers[i]>=0&&answers[i]<4;
  function editor(){
-  const [q,,,cases]=rows[index],mode=rows[index][4]||(topic(task)===10?"expression":"");
+  const [q,,,cases]=rows[index],mode=modeFor(index);
   const input=cases[0][0],output=cases[0][1];
   const setText=items=>items.length?'{'+items.join(', ')+'}':'set()';
   const given=mode==='sets'||mode==='subset'?'a = '+setText(input[0])+'\nb = '+setText(input[1]):'x = '+JSON.stringify(input);
   const expected=mode==='sets'?setText(output):mode==='subset'?(output?'True':'False'):JSON.stringify(output);
-  const guide=mode?'Write a Python expression using the inputs below. No function definition needed.':'Define <code>solve(x)</code> and return your answer.';
+  const guide=mode==='snippet'?'Use <code>x</code> as the input. Enter an expression or write several lines and assign the answer to <code>result</code>.':mode?'Write a Python expression using the inputs below. No function definition needed.':'Define <code>solve(x)</code> and return your answer.';
   const example=mode?given+'\nExpected: '+expected:'solve('+JSON.stringify(input)+') → '+expected;
   return `<div class="code-card"><div class="code-badge" aria-hidden="true">&lt;/&gt;</div><small>PYTHON · WRITE CODE</small>
   <h3 tabindex="-1" id="codePrompt">${escapeHTML(q)}</h3><p>${guide}</p>
   <pre>${escapeHTML(example)}</pre>
-  <textarea aria-label="Python code" spellcheck="false" autocorrect="off" autocapitalize="off" maxlength="3000" rows="${mode?3:7}" placeholder="${mode?'Your expression':'def solve(x):&#10;    # Write your code here'}">${escapeHTML(answers[index]??'')}</textarea>
-  <div class="code-run"><button class="secondary" type="button" data-run>Run code</button><span role="status">${answered(index)?graded[index]?'All checks passed.':'Not all checks passed.':'Run your code before submitting.'}</span></div></div>`
+  <textarea aria-label="Python code" spellcheck="false" autocorrect="off" autocapitalize="off" maxlength="3000" rows="${mode&&mode!=='snippet'?3:7}" placeholder="${mode==='snippet'?'# Use x here&#10;result = …':mode?'Your expression':'def solve(x):&#10;    # Write your code here'}">${escapeHTML(answers[index]??'')}</textarea>
+  <div class="code-run"><button class="secondary" type="button" data-run>Run Python</button><span role="status">${answered(index)?graded[index]?'All checks passed.':'Not all checks passed.':'Run your code before submitting.'}</span></div>
+  <pre class="python-console" data-console aria-label="Python interpreter output" aria-live="polite">${escapeHTML(reports[index]||'Python interpreter · Ready')}</pre></div>`
  }
  let index=rows.findIndex((_,i)=>!answered(i));
  if(index<0)index=total-1;
@@ -456,7 +472,9 @@ function bind(p){
   if(isCode){
    const input=page.querySelector('textarea'),run=page.querySelector('[data-run]'),status=page.querySelector('[role=status]');
    const i=index;
+   const terminal=page.querySelector('[data-console]');
    input.oninput=()=>{
+    delete reports[i];terminal.textContent='Python interpreter · Ready';
     answers[i]=input.value;delete graded[i];updateNumbers();status.textContent='Run your code before submitting.';save();
    };
    input.onkeydown=e=>{
@@ -467,8 +485,15 @@ function bind(p){
     if(!code.trim()){input.focus();status.textContent='Enter your answer first.';return}
     run.disabled=true;status.textContent='Running checks…';
     try{
-     const result=await pythonRunner.run(practice.source(code,rows[i][4]||(topic(task)===10?"expression":"")),rows[i][3]);
+     const result=await pythonRunner.run(practice.source(code,modeFor(i)),rows[i][3]);
      if(!input.isConnected||input.value!==code||task.activeTest!==test)return;
+     const lines=result.output?['Printed output',result.output]:[];
+     if(result.values)rows[i][3].forEach(([x,expected],n)=>{
+      const actual=result.values[n],same=JSON.stringify(actual)===JSON.stringify(expected);
+      lines.push('Case '+(n+1)+(same?' · Passed':' · Failed')+'\nInput     '+JSON.stringify(x)+'\nExpected  '+JSON.stringify(expected)+'\nActual    '+JSON.stringify(actual));
+     });
+     else lines.push(result.message);
+     terminal.textContent=reports[i]=lines.join('\n\n');
      answers[i]=code;graded[i]=result.ok;updateNumbers();
      status.textContent=result.message+(result.ok?'':' You can revise or continue for zero points.');
      save()
@@ -510,7 +535,7 @@ function bind(p){
  const newList=$('#quizList');newList.hidden=true;
  const result=$('#quizBody');
  result.innerHTML=`<div class="test-review"><h3 tabindex="-1">${escapeHTML(task.text)} · ${correct}/10 correct · ${score}%</h3><p>${escapeHTML(p.next)}</p><button type="button" class="primary">Back to tests</button> <a class="accuracy-link" href="#accuracy">View overall accuracy</a>${rows.map(([q,...choices],i)=>{
-  if(coding(i))return '<details><summary>'+(i+1)+'. Python · '+(right(i)?'Correct':'Review')+'</summary><p>'+escapeHTML(q)+'</p>Your code<pre>'+escapeHTML(answers[i])+'</pre>Example solution<pre>'+escapeHTML(choices[4]||choices[0])+'</pre></details>';
+  if(coding(i))return '<details><summary>'+(i+1)+'. Python · '+(right(i)?'Correct':'Review')+'</summary><p>'+escapeHTML(q)+'</p>Your code<pre>'+escapeHTML(answers[i])+'</pre>Example solution<pre>'+escapeHTML(choices[4]||(modeFor(i)==='snippet'?practice.sample(choices[0]):choices[0]))+'</pre></details>';
   if(choices.length===3)choices.push(extra(choices));
   const ok=answers[i]===0;
   return '<details><summary>'+(i+1)+'. '+(ok?'✓ Correct':'Review')+'</summary><pre>'+escapeHTML(q)+'</pre><p>Your answer: '+escapeHTML(choices[answers[i]])+'</p>'+(ok?'':'<strong>Correct answer: '+escapeHTML(choices[0])+'</strong>')+'</details>'

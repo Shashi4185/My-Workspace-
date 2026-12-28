@@ -329,3 +329,20 @@ console.log('Mixed tests, topic gates, missing assessments and Python completion
  assert.equal(t.activeTest.answers[4],0);
  console.log('Sets expressions, varied questions and partial quiz migration passed.');
 }
+{
+ for(const t of career.tasks){
+  const quiz=flow.questions(t);
+  const choices=quiz.filter(r=>r[2]!=='python');
+  assert.equal(choices.length,5);
+  assert(new Set(choices.map(r=>r[0].split('\n')[0])).size>=3,t.text);
+  assert(!quiz.some(r=>r[0].includes('Given a nonempty list x of integers representing')));
+ }
+ const p=structuredClone(career),t=p.tasks[23];
+ t.activeTest={rows:flow.questions(t).map((r,i)=>i%2?['Given a nonempty list x of integers representing IDs','old','python',[]]:['Which concept fits this requirement?','a','b','c','d']),answers:[0,'result = x']};
+ assert(flow.upgrade(t));
+ assert.equal(t.activeTest.rows[1][1],'old');
+ assert.equal(t.activeTest.answers[1],'result = x');
+ assert.equal(t.activeTest.rows[3][0],flow.questions(t)[3][0]);
+ assert(!flow.upgrade(t));
+ console.log('All 86 quiz formats and saved coding drafts passed.');
+}

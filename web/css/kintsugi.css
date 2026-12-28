@@ -150,3 +150,5 @@ body .project-tile[data-project-kind]:hover{border-color:var(--tone)}
 .accuracy li{justify-content:space-between;border-top:1px solid var(--border);padding:12px 0}
 .accuracy li>strong{flex:none;color:var(--accent)}
 .accuracy small{color:var(--muted)}
+.code-card .python-console{padding:14px 16px;max-height:18rem;overflow:auto;text-align:left;border-radius:14px;background:var(--field);border:1px solid var(--border);color:var(--text);font: .93rem/1.55 Consolas,monospace}
+.code-card #codePrompt{white-space:pre-line}

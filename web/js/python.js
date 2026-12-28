@@ -4,8 +4,9 @@ const pythonRunner=(()=>{
  let source;
  function workerMain(){
   self.onmessage=async({data:{code,cases}})=>{
+   let output='';
    try{
-    Sk.configure({__future__:Sk.python3,execLimit:1800,output:()=>{},read:name=>{
+    Sk.configure({__future__:Sk.python3,execLimit:1800,output:text=>{if(output.length<2000)output+=String(text).slice(0,2000-output.length)},read:name=>{
      const file=Sk.builtinFiles.files[name];
      if(typeof file!=='string')throw Error('Module unavailable');
      return file
@@ -17,8 +18,8 @@ const pythonRunner=(()=>{
      const value=await Sk.misceval.asyncToPromise(()=>Sk.misceval.callsimOrSuspend(mod.$d.solve,Sk.ffi.remapToPy(input)));
      values.push(Sk.ffi.remapToJs(value))
     }
-    self.postMessage({values:JSON.parse(JSON.stringify(values))})
-   }catch(e){self.postMessage({error:String(e).slice(0,240)})}
+    self.postMessage({values:JSON.parse(JSON.stringify(values)),output})
+   }catch(e){self.postMessage({error:String(e).slice(0,240),output})}
   }
  }
  async function run(code,cases){
@@ -39,9 +40,9 @@ const pythonRunner=(()=>{
    }
    channel.port1.onmessage=({data})=>{
     if(data.failed)return finish(null,'Python could not start. Retry in your browser.');
-    if(data.error)return finish({ok:false,message:data.error});
+    if(data.error)return finish({ok:false,message:data.error,output:data.output});
     const ok=Array.isArray(data.values)&&data.values.length===cases.length&&cases.every(([,v],i)=>JSON.stringify(data.values[i])===JSON.stringify(v));
-    finish({ok,message:ok?'All checks passed.':'Some checks failed. Check your return value and try again.'})
+    finish({ok,values:data.values,output:data.output,message:ok?'All checks passed.':'Some checks failed. Compare the outputs below.'})
    };
    frame.srcdoc=`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; worker-src blob:; connect-src 'none'"><script>
    addEventListener('message',function(e){

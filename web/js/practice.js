@@ -88,6 +88,11 @@ const setTasks=[
 function source(code,mode){
  if(/^\s*def\s+solve\s*\(/m.test(code)||!mode)return code;
  const prefix=mode==='sets'||mode==='subset'?'    a, b = set(x[0]), set(x[1])\n':'';
+ if(mode==='snippet'&&(code.trim().includes('\n')||/^\s*result\s*=/.test(code))){
+  const lines=code.trim().split('\n');
+  if(!lines.some(s=>/^return\b/.test(s)))lines.push('return result');
+  return 'def solve(x):\n'+lines.map(s=>'    '+s).join('\n')
+ }
  let expr=code.trim().replace(/^return\s+/,'').replace(/^print\((.*)\)$/,'$1');
  if(mode==='sets')expr='sorted('+expr+')';
  return 'def solve(x):\n'+prefix+'    return '+expr
@@ -101,5 +106,13 @@ function challenge(i,j){
  const [prompt,expr,a,b,c,d,e,f]=bank[i][j];
  return [prompt,'def solve(x):\n    '+(expr.startsWith('!')?expr.slice(1):'return '+expr),'python',[[a,b],[c,d],[e,f]]]
 }
-return {challenge,choices,source};
+function sample(code){
+ if(!code.startsWith('def solve(x):\n'))return code;
+ const body=code.split('\n').slice(1).map(s=>s.replace(/^    /,''));
+ if(body.length===1&&body[0].startsWith('return '))return body[0].slice(7);
+ if(body.some(s=>/^ +return\b/.test(s))||!body.at(-1).startsWith('return '))return code;
+ body[body.length-1]=body.at(-1).replace(/^return /,'result = ');
+ return body.join('\n')
+}
+return {challenge,choices,source,sample};
 })();

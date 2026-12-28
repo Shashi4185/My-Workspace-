@@ -17,6 +17,18 @@ vm.runInContext(read('vendor/skulpt/skulpt.min.js')+'\n;'+read('vendor/skulpt/sk
   await ctx.onmessage({data:{code,cases:cases.map(c=>c[0])}});
   assert.equal(JSON.stringify(ctx.result.values),JSON.stringify(cases.map(c=>c[1])),q+' '+JSON.stringify(ctx.result))
  }
- if(!process.exitCode)console.log('430 Python challenges passed')
+ const all=[...course.topics.flatMap(u=>u.codes)];
+ for(let i=0;i<23;i++)for(let j=0;j<5;j++)all.push(practice.challenge(i,j));
+ for(const [q,solution,,checks,mode,expr] of all){
+  const code=practice.source(expr||practice.sample(solution),mode||'snippet');
+  await ctx.onmessage({data:{code,cases:checks.map(c=>c[0])}});
+  assert.equal(JSON.stringify(ctx.result.values),JSON.stringify(checks.map(c=>c[1])),q+' '+JSON.stringify(ctx.result));
+ }
+ await ctx.onmessage({data:{code:practice.source('print(x)\nresult = x + 2','snippet'),cases:[2,3]}});
+ assert.equal(ctx.result.output,'2\n3\n');
+ assert.equal(JSON.stringify(ctx.result.values),'[4,5]');
+ await ctx.onmessage({data:{code:practice.source('x / 0','snippet'),cases:[1]}});
+ assert(ctx.result.error.includes('ZeroDivisionError'));
+ if(!process.exitCode)console.log('430 Python challenges passed with interpreter samples, console output and errors')
 })()
 
