@@ -364,4 +364,17 @@ console.log('Mixed tests, topic gates, missing assessments and Python completion
  assert.equal(find('[data-cases]').open,false);
  assert(find('pre').textContent.includes('Case 1'));
  console.log('Terminal output stays separate from grading passed.');
+ const pad=find('#practicePad'),practice=run('pythonPractice');
+ assert(practice.section(career).includes('<strong>Practice</strong>'));
+ assert.equal(practice.section({id:'writer'}),'');
+ const snapshot=JSON.stringify(career);
+ practice.bind(career);pad.open=true;pad.ontoggle();
+ editor.value='x = [3, 1, 3]\nprint(x)';editor.oninput();
+ await find('[data-execute]').onclick();
+ assert.equal(find('[data-terminal]').textContent,'[3, 1, 3]\n');
+ editor.value='';
+ practice.bind(career);pad.ontoggle();
+ assert.equal(editor.value,'x = [3, 1, 3]\nprint(x)');
+ assert.equal(JSON.stringify(career),snapshot);
+ console.log('Practice editor, terminal, draft restoration and progress isolation passed.');
 })().catch(e=>{console.error(e);process.exitCode=1})

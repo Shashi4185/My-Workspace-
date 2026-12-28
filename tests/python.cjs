@@ -7,6 +7,11 @@ ctx.self=ctx;
 vm.createContext(ctx);
 vm.runInContext(read('vendor/skulpt/skulpt.min.js')+'\n;'+read('vendor/skulpt/skulpt-stdlib.js')+'\n;'+source.slice(source.indexOf('function workerMain'),source.indexOf('async function run('))+';workerMain()',ctx);
 (async()=>{
+ await ctx.onmessage({data:{preview:'practice',cases:[],code:'values = [3,1,3]\nprint(values)\nfor n in sorted(set(values)):\n    print(n)'}});
+ assert.equal(ctx.result.output,'[3, 1, 3]\n1\n3\n');
+ await ctx.onmessage({data:{preview:'practice',cases:[],code:'print(x)'}});
+ assert.match(ctx.result.error,/NameError/);
+ console.log('Practice runs standalone scripts with no quiz variables.');
  for(let i=0;i<23;i++)for(let j=0;j<5;j++){
   const [q,code,,cases]=practice.challenge(i,j);
   await ctx.onmessage({data:{code,cases:cases.map(c=>c[0])}});

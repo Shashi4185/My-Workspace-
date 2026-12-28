@@ -481,20 +481,7 @@ function bind(p){
    const terminal=page.querySelector('[data-console]');
    const preview=page.querySelector('[data-preview]');
    const details=page.querySelector('[data-cases]');
-   const gutter=page.querySelector('[data-lines]'),mirror=page.querySelector('[data-highlight]');
-   function paint(){
-    const code=input.value;
-    gutter.textContent=code.split('\n').map((_,n)=>n+1).join('\n');
-    const parts=code.split(/(#[^\n]*|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|\b\d+(?:\.\d+)?\b|[()[\]{}]|\b[a-zA-Z_]\w*\b)/g);
-    mirror.innerHTML=parts.map((word,n)=>{
-     if(n%2===0)return escapeHTML(word);
-     const kind=/^#/.test(word)?'comment':/^["']/.test(word)?'string':/^\d/.test(word)?'number':/^[()[\]{}]/.test(word)?'bracket':/^(def|return|if|else|elif|for|in|while|import|from|class|and|or|not|True|False|None)$/.test(word)?'keyword':/^\s*\(/.test((parts[n+1]||'')+(parts[n+2]||''))?'call':'name';
-     return '<span class="py-'+kind+'">'+escapeHTML(word)+'</span>'
-    }).join('')+'\n';
-    input.onscroll()
-   }
-   input.onscroll=()=>{mirror.scrollTop=gutter.scrollTop=input.scrollTop;mirror.scrollLeft=input.scrollLeft};
-   paint();
+   const paint=pythonRunner.editor(page,input);
    async function showOutput(code){
     const data=await pythonRunner.run(code,[rows[i][3][0]],modeFor(i)||'script');
     if(!input.isConnected||input.value!==code||task.activeTest!==test)return {};
