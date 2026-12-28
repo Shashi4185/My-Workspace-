@@ -220,9 +220,9 @@ function tasks(p){
   const active=t===current,done=t.done&&!!t.testScores?.length,due=eligible(p,t)&&!done;
   const state=done?'Complete':due?'Test due':active?'Current':'Locked';
   const icon=done?'✓':state==='Locked'?'<svg width="16" height="18" viewBox="0 0 16 18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="8" width="12" height="9" rx="2"/><path d="M5 8V5a3 3 0 0 1 6 0v3"/></svg>':String(i+1).padStart(2,'0');
-  const action=due?'data-jump-test="'+p.tasks.indexOf(t)+'"':active?'data-jump-lesson':'';
+  const action=done||due?'aria-haspopup="dialog" data-notes="'+p.tasks.indexOf(t)+'"':active?'data-jump-lesson':'';
   const tag=action?'button':'div';
-  return `<${tag} ${action} class="path-unit ${active?'is-current':''} ${done?'is-done':due?'is-due':''}"><span class="path-icon">${icon}</span><span><strong>${escapeHTML(t.text)}</strong><small>${state}${done?' · '+t.testScores.at(-1)+'%':''}</small></span></${tag}>`
+  return `<${tag} ${action} class="path-unit ${active?'is-current':''} ${done?'is-done':due?'is-due':''}"><span class="path-icon">${icon}</span><span><strong>${escapeHTML(t.text)}</strong><small>${state}${done?' · '+t.testScores.at(-1)+'%':''}${done||due?' · Notes &amp; examples':''}</small></span></${tag}>`
  }).join('')}</div>${manual.length?'<h3>Practice tasks</h3>'+checks:''}`
 }
 
@@ -254,10 +254,14 @@ function bind(p){
  if(!list||p.id!=='career')return;
  const jump=()=>$('#testsTitle')?.scrollIntoView({block:'start'});
  document.querySelectorAll('[data-jump-lesson], [data-review-test]').forEach(b=>b.onclick=jump);
- document.querySelectorAll('[data-jump-test]').forEach(b=>b.onclick=()=>{
-  const target=list.querySelector('[data-quiz="'+b.dataset.jumpTest+'"]');
-  if(!target||list.hidden)return body.scrollIntoView({block:'start'});
-  target.scrollIntoView({block:'center'});target.focus();
+ document.querySelectorAll('[data-notes]').forEach(b=>b.onclick=()=>{
+  const i=Number(b.dataset.notes),t=p.tasks[i];
+  if(!eligible(p,t))return;
+  lessonNotes.show(p,t,topic(t),b,()=>{
+   const target=list.querySelector('[data-quiz="'+i+'"]');
+   if(!target||list.hidden)return body.scrollIntoView({block:'start'});
+   target.scrollIntoView({block:'center'});target.focus();
+  });
  });
  const finish=$('#finishLesson');
  if(finish)finish.onclick=()=>{

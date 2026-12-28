@@ -33,7 +33,7 @@ const storage={getItem:k=>items.get(k)||null,setItem:(k,v)=>items.set(k,String(v
 const sandbox={document:doc,localStorage:storage,sessionStorage:storage,console,Intl,Date,URL,Map,Set,structuredClone,setInterval(){},setTimeout(){},clearTimeout(){},alert(){},confirm:()=>true,prompt:()=>null,ResizeObserver:class{constructor(fn){this.fn=fn}observe(){this.fn()}disconnect(){}},MutationObserver:class{observe(){}},location:{reload(){}},matchMedia:()=>({matches:false,addEventListener(){}}),addEventListener(){},scrollTo(){}};
 sandbox.window=sandbox;
 const env=vm.createContext(sandbox);
-for(const f of ['js/lifestyle.js','js/kintsugi.js','js/practice.js','js/python.js','js/tests.js','js/app.js','js/chatgpt-sync.js'])vm.runInContext(read(f),env,{filename:f});
+for(const f of ['js/lifestyle.js','js/kintsugi.js','js/practice.js','js/python.js','js/notes.js','js/tests.js','js/app.js','js/chatgpt-sync.js'])vm.runInContext(read(f),env,{filename:f});
 function run(s){return vm.runInContext(s,env)}
 const state=run('window.nnpApp.getState()');
 assert.equal(state.projects.length,4);
@@ -177,4 +177,24 @@ console.log('Mixed tests, topic gates, missing assessments and Python completion
  assert(page.innerHTML.includes('return int(x)'));
  assert.equal(topic.activeTest.answers[0],2);
  console.log('Swipe navigation, overview, draft retention and incomplete submission guard passed.');
+}
+
+{
+ const p=structuredClone(career);
+ const notes=run('lessonNotes');
+ p.tasks.forEach((t,i)=>{
+  const html=notes.content(p,t,i);
+  assert.equal((html.match(/<article>/g)||[]).length,2);
+  assert.equal((html.match(/<small>Output/g)||[]).length,2);
+ });
+ p.tasks[0].done=true;
+ p.tasks[0].testScores=[90];
+ p.tasks[1].lessonFinished=true;
+ const grid=flow.tasks(p);
+ assert(grid.includes('data-notes="0"'));
+ assert(grid.includes('data-notes="1"'));
+ assert(!grid.includes('data-notes="2"'));
+ assert(notes.content(p,p.tasks[9],9).includes('Unpack a record'));
+ assert(notes.content(p,{text:'Custom',notes:'<b>safe</b>'},-1).includes('&lt;b&gt;'));
+ console.log('Topic notes, examples and access rules passed.');
 }
