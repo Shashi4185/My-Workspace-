@@ -175,3 +175,20 @@ body .project-tile[data-project-kind]:hover{border-color:var(--tone)}
 .practice-pad .actions{justify-content:space-between}
 .practice-pad small{color:var(--muted)}
 .practice-pad [role=status]:empty{display:none}
+.practice-layout{display:grid;grid-template-columns:minmax(155px,23%) minmax(0,1fr);gap:12px;margin:16px 0}
+.practice-layout .py-workbench{margin:0}
+.practice-files{min-width:0;padding:12px;background:var(--field);border:1px solid var(--border);border-radius:12px}
+.practice-files strong{display:block;margin:4px 0 12px}
+.practice-files [data-files]{display:grid;gap:4px;margin-top:12px;max-height:340px;overflow:auto}
+.practice-files [data-file]{background:transparent;border:1px solid transparent;border-radius:8px;color:var(--text);padding:10px;text-align:left;font:14px/1.4 Consolas,monospace;overflow-wrap:anywhere;min-width:0}
+.practice-files [data-file]:hover{background:var(--panel2)}
+.practice-files [data-file][aria-current=true]{color:var(--accent);border-color:var(--accent);background:var(--panel)}
+.practice-layout [data-filename]{overflow-wrap:anywhere}
+.practice-layout [data-execute]{flex:none}
+.practice-pad [data-save]{display:block;margin-top:12px}
+@media(max-width:740px){
+ .practice-layout{grid-template-columns:minmax(0,1fr)}
+ .practice-files strong{display:inline;margin-right:16px}
+ .practice-files [data-files]{display:flex;overflow-x:auto}
+ .practice-files [data-file]{flex:none;max-width:200px}
+}

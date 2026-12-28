@@ -103,14 +103,23 @@ const pythonPractice=(()=>{
   return `<section class="section card practice-pad"><details id="practicePad">
    <summary><strong>Practice</strong> <span>Python editor &amp; terminal</span></summary>
    <p class="muted">Run your own Python code here. Your tests and accuracy stay unchanged.</p>
+   <div class="practice-layout">
+   <aside class="practice-files"><strong>Files</strong>
+    <button type="button" class="secondary" data-new-file>＋ New file</button>
+    <div role="group" aria-label="Saved Python files" data-files></div>
+   </aside>
    <div class="py-workbench">
-    <div class="py-bar"><span>practice.py</span><button type="button" data-execute>▷ Run Python</button></div>
+    <div class="py-bar"><span data-filename></span><button type="button" data-execute>▷ Run Python</button></div>
     <div class="py-edit"><pre data-lines aria-hidden="true"></pre><pre data-highlight aria-hidden="true"></pre>
     <textarea aria-label="Practice Python code" wrap="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="# Write Python here"></textarea></div>
     <div class="py-bar"><span>Terminal</span><button type="button" data-clear-output>Clear output</button></div>
     <pre class="python-console" data-terminal aria-live="polite"></pre>
-   </div>
-   <div class="actions"><small data-save>Draft saved on this device</small><small>Ctrl / ⌘ + Enter to run</small><button class="secondary" type="button" data-reset-pad>Clear code</button></div>
+   </div></div>
+   <div class="actions"><button class="primary" type="button" data-save-file>Save</button>
+   <button class="secondary" type="button" data-rename-file>Rename</button>
+   <button class="secondary" type="button" data-download-file>Download .py</button>
+   <button class="secondary" type="button" data-reset-pad>Clear code</button></div>
+   <small data-save aria-live="polite"></small>
    <p role="status"></p>
   </details></section>`
  }
@@ -122,15 +131,88 @@ const pythonPractice=(()=>{
    if(!pad.open)return;
    pad.ontoggle=null;
    const el=s=>pad.querySelector(s),input=el('textarea'),terminal=el('[data-terminal]'),run=el('[data-execute]'),status=el('[role=status]');
-   const key='nnp-python-practice-v1:'+(window.nnpSync?.account?.()||'local');
-   try{input.value=localStorage.getItem(key)??'print("Hello, Python!")'}catch{el('[data-save]').textContent='Storage unavailable'}
+   const account=window.nnpSync?.account?.()||'local';
+   const key='nnp-python-files-v2:'+account,saved=el('[data-save]'),list=el('[data-files]');
+   let raw=null,workspace,revision=0;
+   try{
+    raw=localStorage.getItem(key);
+    workspace=raw===null?{active:0,files:[{name:'practice.py',code:localStorage.getItem('nnp-python-practice-v1:'+account)??'print("Hello, Python!")'}]}:JSON.parse(raw);
+    if(!Number.isInteger(workspace.active)||!Array.isArray(workspace.files)||!workspace.files[workspace.active]||
+       !workspace.files.every(f=>typeof f.name==='string'&&typeof f.code==='string'))throw Error();
+   }catch{
+    saved.textContent='Could not load your files. Check browser storage and reopen Practice.';
+    pad.querySelectorAll('button,textarea').forEach(node=>node.disabled=true);
+    return
+   }
+   function persist(next){
+    try{
+     if(localStorage.getItem(key)!==raw){
+      saved.textContent='Files changed in another window. Download your edits before reopening Practice.';
+      return false
+     }
+     const encoded=JSON.stringify(next);
+     localStorage.setItem(key,encoded);
+     raw=encoded;workspace=next;
+     saved.textContent='Saved on this device · Ctrl / ⌘ + S to save · Ctrl / ⌘ + Enter to run';
+     return true
+    }catch{
+     saved.textContent='Could not save. Download your code before leaving.';
+     return false
+    }
+   }
+   const current=()=>workspace.files[workspace.active];
+   input.value=current().code;
    const paint=pythonRunner.editor(pad,input);
-   input.oninput=()=>{
-    paint();
-    try{localStorage.setItem(key,input.value);el('[data-save]').textContent='Draft saved on this device'}
-    catch{el('[data-save]').textContent='Unable to save draft'}
+   function renderFiles(){
+    el('[data-filename]').textContent=current().name;
+    list.innerHTML=workspace.files.map((f,i)=>`<button type="button" data-file="${i}" aria-current="${i===workspace.active}">${escapeHTML(f.name)}</button>`).join('');
+   }
+   function saveFile(){
+    current().code=input.value;
+    return persist(workspace)
+   }
+   function openFile(next){
+    if(!persist(next))return;
+    revision++;input.value=current().code;input.scrollTop=input.scrollLeft=0;
+    terminal.textContent=status.textContent='';renderFiles();paint();input.focus()
+   }
+   function nameFile(rename){
+    const answer=prompt(rename?'Rename Python file':'New Python file name',rename?current().name:'');
+    if(answer===null)return;
+    const base=answer.trim().replace(/\.py$/i,'').trim();
+    if(!base||base.length>100||/[\\/:*?"<>|\x00-\x1f]/.test(base)||/^\.+$/.test(base)){
+     status.textContent='Choose a file name without path separators or special characters.';return
+    }
+    const name=base+'.py';
+    if(workspace.files.some((f,i)=>(!rename||i!==workspace.active)&&f.name.toLowerCase()===name.toLowerCase())){
+     status.textContent='A file with that name already exists.';return
+    }
+    current().code=input.value;
+    const files=workspace.files.slice();
+    if(rename){
+     files[workspace.active]={name,code:input.value};
+     if(persist({...workspace,files})){renderFiles();status.textContent=''}
+    }else openFile({active:files.length,files:[...files,{name,code:''}]})
+   }
+   persist(workspace);renderFiles();
+   list.onclick=e=>{
+    const button=e.target.closest('[data-file]');
+    if(!button)return;
+    const active=Number(button.dataset.file);
+    if(active===workspace.active||!workspace.files[active])return;
+    current().code=input.value;openFile({...workspace,active})
    };
+   el('[data-new-file]').onclick=()=>nameFile(false);
+   el('[data-rename-file]').onclick=()=>nameFile(true);
+   el('[data-save-file]').onclick=()=>{if(saveFile())status.textContent=current().name+' saved.'};
+   el('[data-download-file]').onclick=()=>{
+    const link=document.createElement('a');
+    link.href=URL.createObjectURL(new Blob([input.value],{type:'text/plain;charset=utf-8'}));
+    link.download=current().name;link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+   };
+   input.oninput=()=>{paint();saveFile()};
    input.onkeydown=e=>{
+    if(e.key.toLowerCase()==='s'&&(e.ctrlKey||e.metaKey)){e.preventDefault();saveFile();return}
     if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();run.click();return}
     if(e.key==='Tab'&&!e.shiftKey){e.preventDefault();input.setRangeText('    ',input.selectionStart,input.selectionEnd,'end');input.oninput()}
     if(e.key==='Enter'&&!e.shiftKey&&!e.altKey){
@@ -141,20 +223,21 @@ const pythonPractice=(()=>{
    };
    el('[data-clear-output]').onclick=()=>{terminal.textContent='';status.textContent=''};
    el('[data-reset-pad]').onclick=()=>{
-    if(input.value&&!confirm('Clear your Python practice draft on this device?'))return;
+    if(input.value&&!confirm('Clear all code in '+current().name+'?'))return;
     input.value='';input.oninput();input.focus()
    };
    run.onclick=async()=>{
-    const code=input.value;
+    const code=input.value,started=revision;
     if(!code.trim()){input.focus();status.textContent='Write some Python to run.';return}
     run.disabled=true;terminal.textContent='';status.textContent='Running Python…';
     try{
      const data=await pythonRunner.run(code,[],'practice');
+     if(started!==revision)return;
      const out=data.output||'';
      terminal.textContent=out+(data.error?(out&&!out.endsWith('\n')?'\n':'')+data.error:'');
      terminal.scrollTop=terminal.scrollHeight;
      status.textContent=data.error?'Python stopped with an error.':data.truncated?'Output truncated at 32,000 characters.':out?'Finished':'Finished without output. Use print() to display a value.'
-    }catch(error){status.textContent=error.message}
+    }catch(error){if(started===revision)status.textContent=error.message}
     finally{run.disabled=false}
    };
   }
