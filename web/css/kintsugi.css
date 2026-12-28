@@ -139,3 +139,14 @@ body .project-tile[data-project-kind]:hover{border-color:var(--tone)}
 .course-phase summary small{color:var(--accent);white-space:nowrap}
 .roadmap-phases a{color:inherit;text-underline-offset:4px}
 .study-guide dd{margin:4px 0 14px}
+
+.accuracy{scroll-margin-top:90px}
+.accuracy-summary,.accuracy li{display:flex;align-items:center;gap:clamp(12px,3vw,24px);overflow-wrap:anywhere}
+.accuracy-summary p{margin:5px 0}
+.accuracy-ring{display:grid;place-items:center;flex:none;width:clamp(82px,18vw,112px);aspect-ratio:1;border-radius:50%;background:conic-gradient(var(--accent) var(--score),var(--border) 0)}
+.accuracy-ring strong{display:grid;place-items:center;background:var(--panel);border-radius:50%;width:84%;height:84%;font-size:clamp(1rem,3vw,1.3rem)}
+.accuracy summary,.accuracy-link{cursor:pointer;color:var(--accent);font-weight:700;padding:12px 0}
+.accuracy ul{list-style:none;margin:0;padding:0}
+.accuracy li{justify-content:space-between;border-top:1px solid var(--border);padding:12px 0}
+.accuracy li>strong{flex:none;color:var(--accent)}
+.accuracy small{color:var(--muted)}

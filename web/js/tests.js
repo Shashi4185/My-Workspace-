@@ -236,6 +236,29 @@ function requestInfo(p){
  if(!t)return null;
  return {id:t.testRequest,topic:t.text,previous:t.firstPrompts||[],retake:!!(t.testScores?.length||t.testsStarted)}
 }
+function accuracy(p){
+ if(p.id!=='career')return '';
+ // Each submitted test has ten equally weighted questions. The assessment
+ // timeline also contains external assessments, so use the task scores only.
+ const results=[];
+ let correct=0,attempts=0;
+ for(const t of ordered(p)){
+  const scores=(t.testScores||[]).filter(n=>Number.isInteger(n)&&n>=0&&n<=100&&n%10===0);
+  if(!scores.length)continue;
+  const hits=scores.reduce((sum,n)=>sum+n/10,0);
+  attempts+=scores.length;
+  correct+=hits;
+  results.push(`<li><div><strong>${escapeHTML(t.text)}</strong><br><small>${hits} / ${scores.length*10} correct · Latest ${scores.at(-1)/10} / 10</small></div><strong>${rate(hits,scores.length)}%</strong></li>`);
+ }
+ function rate(hits,count){return Math.round(hits*100/count)/10}
+ const percent=attempts?rate(correct,attempts):0;
+ return `<section class="section card accuracy" id="accuracy" aria-labelledby="accuracyTitle">
+ <h2 id="accuracyTitle">Accuracy</h2>
+ <div class="accuracy-summary"><div class="accuracy-ring" style="--score:${percent}%"><strong>${attempts?percent+'%':'—'}</strong></div>
+ <div>${attempts?`<strong>${correct} / ${attempts*10} correct</strong><p class="muted">${attempts} submitted ${attempts===1?'test':'tests'} · ${attempts*10-correct} incorrect</p>`:'<strong>No submitted tests yet</strong><p class="muted">Submit a test to see your accuracy.</p>'}
+ <small>Every submitted answer counts, including retakes.</small></div></div>
+ ${attempts?`<details><summary>Accuracy by lesson (${results.length})</summary><ul>${results.join('')}</ul></details>`:''}</section>`
+}
 function panel(p){
  if(p.id!=='career')return '';
  const current=next(p),request=requestInfo(p);
@@ -465,7 +488,7 @@ function bind(p){
  save();open(p.id,true);
  const newList=$('#quizList');newList.hidden=true;
  const result=$('#quizBody');
- result.innerHTML=`<div class="test-review"><h3 tabindex="-1">${escapeHTML(task.text)} · ${correct}/10 correct · ${score}%</h3><p>${escapeHTML(p.next)}</p><button type="button" class="primary">Back to tests</button>${rows.map(([q,...choices],i)=>{
+ result.innerHTML=`<div class="test-review"><h3 tabindex="-1">${escapeHTML(task.text)} · ${correct}/10 correct · ${score}%</h3><p>${escapeHTML(p.next)}</p><button type="button" class="primary">Back to tests</button> <a class="accuracy-link" href="#accuracy">View overall accuracy</a>${rows.map(([q,...choices],i)=>{
   if(coding(i))return '<details><summary>'+(i+1)+'. Python · '+(right(i)?'Correct':'Review')+'</summary><p>'+escapeHTML(q)+'</p>Your code<pre>'+escapeHTML(answers[i])+'</pre>Example solution<pre>'+escapeHTML(choices[0])+'</pre></details>';
   if(choices.length===3)choices.push(extra(choices));
   const ok=answers[i]===0;
@@ -478,5 +501,5 @@ function bind(p){
  body.scrollIntoView({block:'start'});
  };
 }
-return {panel,bind,questions,upgrade,available,next,tasks,step,needsTest,finished,requestInfo,eligible};
+return {accuracy,panel,bind,questions,upgrade,available,next,tasks,step,needsTest,finished,requestInfo,eligible};
 })();

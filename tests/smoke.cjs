@@ -247,3 +247,24 @@ console.log('Mixed tests, topic gates, missing assessments and Python completion
  assert.equal(run('pct')(old),100);
  console.log('Migration, saved answers, scores and all 20 phase gates passed.');
 }
+
+{
+ const p=structuredClone(career);
+ p.learningAssessments=[{topic:'External',score:100}];
+ p.tasks[3].activeTest={answers:[0]};
+ assert(flow.accuracy(p).includes('No submitted tests yet'));
+ p.tasks[0].testScores=[0];
+ assert(flow.accuracy(p).includes('0 / 10 correct'));
+ p.tasks[0].testScores=[80,100];
+ p.tasks[23].testScores=[50];
+ const view=flow.accuracy(p);
+ assert(view.includes('23 / 30 correct'));
+ assert(view.includes('76.7%'));
+ assert(view.includes('18 / 20 correct')&&view.includes('Latest 10 / 10'));
+ assert(view.includes('90%')&&view.includes('50%'));
+ assert.equal(flow.accuracy({id:'writer'}),'');
+ const units=run('curriculum.topics');
+ assert.equal(units.filter(u=>u.refs.length).length,27);
+ assert.equal(new Set(units.flatMap(u=>u.refs)).size,52);
+ console.log('Accuracy, retakes, drafts and roadmap coverage passed.');
+}
