@@ -346,3 +346,22 @@ console.log('Mixed tests, topic gates, missing assessments and Python completion
  assert(!flow.upgrade(t));
  console.log('All 86 quiz formats and saved coding drafts passed.');
 }
+(async()=>{
+ const p=structuredClone(career),t=p.tasks[10];
+ for(const prior of p.tasks.slice(0,10)){prior.done=true;prior.testScores=[90]}
+ t.lessonFinished=true;
+ t.activeTest={rows:flow.questions(t),answers:[0]};
+ flow.bind(p);
+ find('#quizList').onclick({target:{closest:()=>({dataset:{quiz:'10'}})}});
+ const editor=find('textarea');
+ editor.value='x=[3,1,3]\nprint(x)';
+ editor.oninput();
+ assert.equal(find('[data-lines]').textContent,'1\n2');
+ assert(find('[data-highlight]').innerHTML.includes('py-call'));
+ run("pythonRunner.run=async (code,cases,preview)=>preview?{output:'[3, 1, 3]\\n'}:{ok:false,values:[[3,1,3],[3,1,3],[3,1,3]]}");
+ await find('[data-run]').onclick();
+ assert.equal(find('[data-console]').textContent,'[3, 1, 3]\n');
+ assert.equal(find('[data-cases]').open,false);
+ assert(find('pre').textContent.includes('Case 1'));
+ console.log('Terminal output stays separate from grading passed.');
+})().catch(e=>{console.error(e);process.exitCode=1})

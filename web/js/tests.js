@@ -386,7 +386,7 @@ function bind(p){
  const answers=test.answers;
  const coding=i=>codeRow(rows[i]);
  const modeFor=i=>rows[i][4]||(topic(task)===5?'':topic(task)===10?'expression':'snippet');
- const reports={};
+ const reports={},checks={};
  const countCode=rows.filter(codeRow).length;
  const graded=test.checks??={};
  const answered=i=>coding(i)?typeof answers[i]==='string'&&answers[i].trim()&&typeof graded[i]==='boolean':Number.isInteger(answers[i])&&answers[i]>=0&&answers[i]<4;
@@ -401,10 +401,15 @@ function bind(p){
   return `<div class="code-card"><div class="code-badge" aria-hidden="true">&lt;/&gt;</div><small>PYTHON · WRITE CODE</small>
   <h3 tabindex="-1" id="codePrompt">${escapeHTML(q)}</h3><p>${guide}</p>
   <pre>${escapeHTML(example)}</pre>
-  <textarea aria-label="Python code" spellcheck="false" autocorrect="off" autocapitalize="off" maxlength="3000" rows="${mode&&mode!=='snippet'?3:7}" placeholder="${mode==='snippet'?'# Use x here&#10;result = …':mode?'Your expression':'def solve(x):&#10;    # Write your code here'}">${escapeHTML(answers[index]??'')}</textarea>
-  <div class="code-run"><button class="secondary" type="button" data-preview>Run Python</button><button class="primary" type="button" data-run>Check answer</button></div>
-  <p role="status">${answered(index)?graded[index]?'All checks passed.':'Not all checks passed.':'Run Python shows your output. Check answer grades all three inputs.'}</p>
-  <pre class="python-console" data-console aria-label="Python interpreter output" aria-live="polite">${escapeHTML(reports[index]||'Python interpreter · Ready')}</pre></div>`
+  <div class="py-workbench">
+   <div class="py-bar"><span>answer.py</span><button type="button" data-preview>▷ Run Python</button></div>
+   <div class="py-edit"><pre data-lines aria-hidden="true"></pre><pre data-highlight aria-hidden="true"></pre>
+   <textarea aria-label="Python code" wrap="off" spellcheck="false" autocorrect="off" autocapitalize="off" maxlength="3000" rows="7" placeholder="${mode==='snippet'?'# Use x here':mode?'Your expression':'def solve(x):&#10;    # Write your code here'}">${escapeHTML(answers[index]??'')}</textarea></div>
+   <div class="py-bar">Terminal</div>
+   <pre class="python-console" data-console aria-label="Python interpreter output" aria-live="polite">${escapeHTML(reports[index]??'')}</pre>
+  </div>
+  <div class="code-run"><button class="secondary" type="button" data-run>Check answer</button><span role="status">${answered(index)?graded[index]?'All checks passed.':'Not all checks passed.':'Check your answer before submitting.'}</span></div>
+  <details data-cases ${checks[index]?'':'hidden'}><summary>Grading details</summary><pre>${escapeHTML(checks[index]||'')}</pre></details></div>`
  }
  let index=rows.findIndex((_,i)=>!answered(i));
  if(index<0)index=total-1;
@@ -475,22 +480,44 @@ function bind(p){
    const i=index;
    const terminal=page.querySelector('[data-console]');
    const preview=page.querySelector('[data-preview]');
+   const details=page.querySelector('[data-cases]');
+   const gutter=page.querySelector('[data-lines]'),mirror=page.querySelector('[data-highlight]');
+   function paint(){
+    const code=input.value;
+    gutter.textContent=code.split('\n').map((_,n)=>n+1).join('\n');
+    const parts=code.split(/(#[^\n]*|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|\b\d+(?:\.\d+)?\b|[()[\]{}]|\b[a-zA-Z_]\w*\b)/g);
+    mirror.innerHTML=parts.map((word,n)=>{
+     if(n%2===0)return escapeHTML(word);
+     const kind=/^#/.test(word)?'comment':/^["']/.test(word)?'string':/^\d/.test(word)?'number':/^[()[\]{}]/.test(word)?'bracket':/^(def|return|if|else|elif|for|in|while|import|from|class|and|or|not|True|False|None)$/.test(word)?'keyword':/^\s*\(/.test((parts[n+1]||'')+(parts[n+2]||''))?'call':'name';
+     return '<span class="py-'+kind+'">'+escapeHTML(word)+'</span>'
+    }).join('')+'\n';
+    input.onscroll()
+   }
+   input.onscroll=()=>{mirror.scrollTop=gutter.scrollTop=input.scrollTop;mirror.scrollLeft=input.scrollLeft};
+   paint();
+   async function showOutput(code){
+    const data=await pythonRunner.run(code,[rows[i][3][0]],modeFor(i)||'script');
+    if(!input.isConnected||input.value!==code||task.activeTest!==test)return {};
+    const output=data.output||'';
+    terminal.textContent=reports[i]=data.error?output+(output&&!output.endsWith('\n')?'\n':'')+data.error:output;
+    terminal.scrollTop=terminal.scrollHeight;
+    return data
+   }
    preview.onclick=async()=>{
     const code=input.value;
     if(!code.trim()){input.focus();status.textContent='Enter Python code first.';return}
     preview.disabled=run.disabled=true;
     status.textContent='Running Python…';
     try{
-     const data=await pythonRunner.run(code,[rows[i][3][0]],modeFor(i)||'script');
+     const data=await showOutput(code);
      if(!input.isConnected||input.value!==code||task.activeTest!==test)return;
      const output=data.output||'';
-     terminal.textContent=reports[i]=data.error?output+(output&&!output.endsWith('\n')?'\n':'')+data.error:output;
      status.textContent=data.error?(/\btype\s*\[/.test(code)?'Use type(x) to inspect the type. Square brackets request indexing.':'Python stopped with an error.'):data.truncated?'Output truncated at 32,000 characters.':output?'Output only. Use Check answer to grade.':'No output. Use print(...) to display a value.';
     }catch(error){status.textContent=error.message}
     finally{preview.disabled=run.disabled=false}
    };
    input.oninput=()=>{
-    delete reports[i];terminal.textContent='Python interpreter · Ready';
+    paint();delete reports[i];delete checks[i];details.hidden=true;details.open=false;terminal.textContent='';
     answers[i]=input.value;delete graded[i];updateNumbers();status.textContent='Run Python to see output, then check your answer.';save();
    };
    input.onkeydown=e=>{
@@ -501,6 +528,7 @@ function bind(p){
     if(!code.trim()){input.focus();status.textContent='Enter your answer first.';return}
     preview.disabled=run.disabled=true;status.textContent='Running checks…';
     try{
+     if(!(i in reports))await showOutput(code);
      const result=await pythonRunner.run(practice.source(code,modeFor(i)),rows[i][3]);
      if(!input.isConnected||input.value!==code||task.activeTest!==test)return;
      const lines=result.output?['Printed output',result.output]:[];
@@ -509,9 +537,10 @@ function bind(p){
       lines.push('Case '+(n+1)+(same?' · Passed':' · Failed')+'\nInput     '+JSON.stringify(x)+'\nExpected  '+JSON.stringify(expected)+'\nActual    '+JSON.stringify(actual));
      });
      else lines.push(result.message);
-     terminal.textContent=reports[i]=lines.join('\n\n');
+     details.querySelector('pre').textContent=checks[i]=lines.join('\n\n');
+     details.hidden=false;details.open=false;
      answers[i]=code;graded[i]=result.ok;updateNumbers();
-     status.textContent=result.message+(result.ok?'':' You can revise or continue for zero points.');
+     status.textContent=result.ok?'All checks passed.':'Not yet correct. See grading details.';
      save()
     }catch(error){status.textContent=error.message}
     finally{preview.disabled=run.disabled=false}
