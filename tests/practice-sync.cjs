@@ -5,7 +5,7 @@ function device(){
  const storage=new Map(),key='nnp-python-files-v2:person';
  let timer,listener,offline=false;
  const api=vm.runInNewContext(source+';practiceCloud',{
-  crypto:require('node:crypto'),TextEncoder,
+  window:{},crypto:require('node:crypto'),TextEncoder,
   localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)},
   clearTimeout(){timer=null},setTimeout(fn){timer=fn;return 1}
  });
@@ -57,3 +57,24 @@ function device(){
  assert.deepEqual([...server.keys()],['users/person/nenu_na_piccha/practiceFiles']);
  console.log('Practice sync simulation passed: existing files, second device, offline conflicts and account isolation.');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+{
+ const stub={addEventListener(){}};
+ const api=vm.runInNewContext(source+';'+fs.readFileSync('web/js/folder-sync.js','utf8')+';window.practiceFolder',{window:stub,document:stub,crypto:require('node:crypto')});
+ const library={files:[{id:'key',name:'A/practice.py',code:'old'}]};
+ const snapshot=code=>({folders:['A'],files:[{name:'A/practice.py',code},{name:'A/new.py',code:'new'}]});
+ let baseline=api.reconcile(library,snapshot('old'),[]);
+ assert.equal(library.files.length,2);
+ baseline=api.reconcile(library,snapshot('saved'),baseline);
+ assert.equal(library.files[0].code,'saved');
+ assert.equal(library.files[0].id,'key');
+ library.files[0].code='app edit';
+ baseline=api.reconcile(library,snapshot('saved'),baseline);
+ assert.equal(library.files[0].code,'app edit');
+ baseline=api.reconcile(library,snapshot('laptop edit'),baseline);
+ assert.equal(library.files[0].code,'laptop edit');
+ assert.equal(library.files[2].code,'app edit');
+ api.reconcile(library,{folders:[],files:[]},baseline);
+ assert.equal(library.files.length,3);
+ console.log('Laptop additions, updates, preserved concurrent edits and non-destructive removals passed.');
+}

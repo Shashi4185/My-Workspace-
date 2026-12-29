@@ -203,6 +203,7 @@ const practiceCloud=(()=>{
   }
  }
  function connect(sdk,db,uid){
+  window.practiceFolder?.connect(uid);
   if(session){session.stop?.();clearTimeout(session.timer)}
   session=null;
   if(!uid)return;
@@ -218,7 +219,21 @@ const practiceCloud=(()=>{
    session.view=view;view.show(session.message);queue(uid,100)
   }else view.show(uid==='local'?'Device only · connect Google for account sync.':'Waiting for account sync…')
  }
- return {connect,queue,watch,merge,unique,retry(){if(session)queue(session.uid,0)}}
+ function applyFolder(uid,update){
+  const s=session;
+  if(!s||s.uid!==uid)throw Error('Sign in again to sync.');
+  const before=localStorage.getItem(key(uid));
+  if(!before)throw Error('Waiting for account files.');
+  const state=JSON.parse(before);
+  update(state);
+  const raw=JSON.stringify(state);
+  if(new TextEncoder().encode(raw).length>850000)throw Error('Folder sync paused. Practice exceeds 850 KB.');
+  if(raw===before)return;
+  localStorage.setItem(key(uid),raw);
+  if(s.view?.pad.isConnected)s.view.accept(before,raw,state);
+  queue(uid,0)
+ }
+ return {connect,queue,watch,merge,unique,applyFolder,retry(){if(session)queue(session.uid,0)}}
 })();
 
 const pythonPractice=(()=>{
@@ -226,25 +241,11 @@ const pythonPractice=(()=>{
  const editorText=code=>code.replace(/\r\n?/g,'\n');
  function section(p){
   if(p.id!=='career')return '';
-  return `<section class="section card practice-pad"><details id="practicePad">
+  return `<div id="pythonWorkspace"><section class="section card practice-pad"><details id="practicePad">
    <summary><strong>Practice</strong> <span>Python editor &amp; terminal</span></summary>
    <p class="muted">Run your own Python code here. Your tests and accuracy stay unchanged.</p>
-   <div class="actions">
-    <button type="button" class="secondary" data-import>Import .py files</button>
-    <input type="file" accept=".py" multiple hidden data-picker>
-    <button type="button" class="secondary" data-folder-button>Import folder</button>
-    <input type="file" webkitdirectory multiple hidden data-folder>
-    <button type="button" class="secondary" data-local-import hidden>Copy signed-out files</button>
-    <button type="button" class="secondary" data-sync-files hidden>Sync files</button>
-   </div>
-   <small data-cloud aria-live="polite"></small>
-   <p class="hint">Choose files to copy into Practice. Signed-in files sync with your Google account. Edits to the originals on your laptop stay separate. Leave passwords and API keys out of your code.</p>
-   <div class="practice-layout">
-   <aside class="practice-files"><strong>Files</strong>
-    <button type="button" class="secondary" data-new-file>＋ New file</button>
-    <button type="button" class="secondary" data-new-folder>＋ New folder</button>
-    <div role="group" aria-label="Saved Python files" data-files></div>
-   </aside>
+   <div class="actions"><button type="button" class="secondary" data-practice-new>＋ New file</button><button type="button" class="secondary" data-browse>Open file</button></div>
+   <div>
    <div class="py-workbench">
     <div class="py-bar"><span data-filename></span><button type="button" data-execute>▷ Run Python</button></div>
     <div class="py-edit"><pre data-lines aria-hidden="true"></pre><pre data-highlight aria-hidden="true"></pre>
@@ -258,16 +259,37 @@ const pythonPractice=(()=>{
    <button class="secondary" type="button" data-reset-pad>Clear code</button></div>
    <small data-save aria-live="polite"></small>
    <p role="status"></p>
-  </details></section>`
+  </details></section>
+  <section class="section card practice-pad"><details id="filesPad"><summary><strong>Files</strong> <span>Python folders &amp; saved files</span></summary>
+   <div class="actions">
+    <button type="button" class="secondary" data-import>Import .py files</button>
+    <input type="file" accept=".py" multiple hidden data-picker>
+    <button type="button" class="secondary" data-folder-button>Import folder</button>
+    <input type="file" webkitdirectory multiple hidden data-folder>
+    <button type="button" class="secondary" data-local-import hidden>Copy signed-out files</button>
+    <button type="button" class="secondary" data-sync-files hidden>Sync files</button>
+   </div>
+   <small data-cloud aria-live="polite"></small>
+   <p class="hint">Choose files to copy into Practice. Signed-in files sync with your Google account. Link a folder for automatic laptop updates. Leave passwords and API keys out of your code.</p>
+<div class="actions"><button class="secondary" type="button" data-link-folder>Link laptop folder</button><button class="secondary" type="button" data-unlink-folder hidden>Unlink</button></div><p class="hint" data-link-state></p>
+   <aside class="practice-files">
+    <button type="button" class="secondary" data-new-file>＋ New file</button>
+    <button type="button" class="secondary" data-new-folder>＋ New folder</button>
+    <div role="group" aria-label="Saved Python files" data-files></div>
+   </aside>
+<p data-file-status role="status"></p></details></section></div>`
  }
  function bind(p){
   if(p.id!=='career')return;
-  const pad=document.querySelector('#practicePad');
+  const pad=document.querySelector('#practicePad'),browser=document.querySelector('#filesPad'),root=document.querySelector('#pythonWorkspace');
   if(!pad)return;
-  pad.ontoggle=()=>{
-   if(!pad.open)return;
-   pad.ontoggle=null;
-   const el=s=>pad.querySelector(s),input=el('textarea'),terminal=el('[data-terminal]'),run=el('[data-execute]'),status=el('[role=status]');
+  pad.ontoggle=browser.ontoggle=()=>{
+   if(!pad.open&&!browser.open)return;
+   pad.ontoggle=browser.ontoggle=null;
+   const el=s=>root.querySelector(s),input=el('textarea'),terminal=el('[data-terminal]'),run=el('[data-execute]'),status=el('[role=status]');
+   const reveal=()=>{pad.open=true;pad.scrollIntoView({block:'start'});input.focus()};
+   el('[data-browse]').onclick=()=>{browser.open=true;browser.scrollIntoView({block:'start'})};
+   el('[data-practice-new]').onclick=()=>nameFile(false);
    const account=window.nnpSync?.account?.()||'local';
    const key='nnp-python-files-v2:'+account,saved=el('[data-save]'),list=el('[data-files]');
    let raw=null,workspace,revision=0;
@@ -340,9 +362,10 @@ const pythonPractice=(()=>{
    function openFile(next){
     if(!persist(next))return;
     revision++;input.value=current().code;input.scrollTop=input.scrollLeft=0;
-    terminal.textContent=status.textContent='';renderFiles();paint();input.focus()
+    terminal.textContent=status.textContent='';renderFiles();paint();reveal()
    }
    function nameFile(rename){
+    const status=browser.open&&!rename?el("[data-file-status]"):el("[role=status]");
     const answer=prompt(rename?'Rename Python file':'New Python file name or folder/name',rename?leaf(current().name):'');
     if(answer===null)return;
     const base=answer.trim().replace(/\.py$/i,'').trim();
@@ -364,6 +387,7 @@ const pythonPractice=(()=>{
     return path.length<=1024&&path.split('/').every(part=>part.trim()&&!/^\.+$/.test(part)&&!/[\\:*?"<>|\x00-\x1f]/.test(part))
    }
    el('[data-new-folder]').onclick=()=>{
+    const status=el('[data-file-status]');
     const path=prompt('New folder name or path')?.trim();
     if(!path)return;
     if(!validPath(path)){status.textContent='Choose a valid folder name.';return}
@@ -385,10 +409,12 @@ const pythonPractice=(()=>{
      renderFiles()
     }
    });
+   window.practiceFolder?.bind(root,account);
    const sync=el('[data-sync-files]'),local=el('[data-local-import]'),picker=el('[data-picker]');
    sync.hidden=account==='local';
    sync.onclick=()=>practiceCloud.queue(account,0);
    function addFiles(incoming){
+    const status=el("[data-file-status]");
     if(!pad.isConnected||(window.nnpSync?.account?.()||'local')!==account)return;
     const files=workspace.files.slice(),start=files.length;
     let moved=0;
@@ -418,6 +444,7 @@ const pythonPractice=(()=>{
    const folder=el('[data-folder]');
    el('[data-folder-button]').onclick=()=>folder.click();
    picker.onchange=folder.onchange=async function(){
+    const status=el('[data-file-status]');
     const selected=Array.from(this.files).filter(f=>/\.py$/i.test(f.name));this.value='';
     if(selected.reduce((sum,f)=>sum+f.size,0)>850000){status.textContent='Choose less than 850 KB at once.';return}
     try{addFiles(await Promise.all(selected.map(async f=>({name:f.webkitRelativePath?.split('/').slice(1).join('/')||f.name,code:await f.text()}))))}
@@ -436,7 +463,8 @@ const pythonPractice=(()=>{
     const button=e.target.closest('[data-file]');
     if(!button)return;
     const active=Number(button.dataset.file);
-    if(active===workspace.active||!workspace.files[active])return;
+    if(active===workspace.active)return reveal();
+    if(!workspace.files[active])return;
     current().code=input.value;openFile({...workspace,active})
    };
    el('[data-new-file]').onclick=()=>nameFile(false);

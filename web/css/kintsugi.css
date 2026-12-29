@@ -197,3 +197,8 @@ body .project-tile[data-project-kind]:hover{border-color:var(--tone)}
 .practice-files [data-path] summary{font-size:.92rem;font-weight:600;overflow-wrap:anywhere}
 .practice-files [data-file]{width:100%;display:block}
 .practice-files [data-new-folder]{margin-top:6px}
+#pythonWorkspace details{scroll-margin-top:85px}
+#filesPad .practice-files [data-files]{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));align-items:start;gap:12px;max-height:65vh}
+#filesPad .practice-files [data-path]{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:6px 12px}
+#filesPad [data-path] summary small{float:right;color:var(--accent)}
+#filesPad [data-link-state]{overflow-wrap:anywhere}

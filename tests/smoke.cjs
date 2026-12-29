@@ -419,7 +419,15 @@ console.log('Mixed tests, topic gates, missing assessments and Python completion
  assert.equal(tree.files[4].name,'A/windows.py');
  assert.equal(tree.files[5].name,'B/C/windows.py');
  assert(find('[data-files]').innerHTML.includes('data-path="B/C/"'));
+ nameFile('[data-practice-new]','from-practice');
+ assert.equal(find('[data-filename]').textContent,'from-practice.py');
  console.log('Practice file migration, duplicate prevention, rename, switch and reopen passed.');
  assert.equal(JSON.stringify(career),snapshot);
  console.log('Practice editor, terminal, draft restoration and progress isolation passed.');
 })().catch(e=>{console.error(e);process.exitCode=1})
+{
+ const page=run('pythonPractice').section(career);
+ assert(page.includes('id="filesPad"')&&page.includes('data-new-file')&&page.includes('data-practice-new'));
+ assert(page.includes('data-link-folder'));
+ assert(page.indexOf('data-files')>page.indexOf('id="filesPad"'));
+}
