@@ -219,6 +219,8 @@ const practiceCloud=(()=>{
 })();
 
 const pythonPractice=(()=>{
+ // Textareas expose LF even when a file was written with Windows CRLF.
+ const editorText=code=>code.replace(/\r\n?/g,'\n');
  function section(p){
   if(p.id!=='career')return '';
   return `<section class="section card practice-pad"><details id="practicePad">
@@ -227,6 +229,8 @@ const pythonPractice=(()=>{
    <div class="actions">
     <button type="button" class="secondary" data-import>Import .py files</button>
     <input type="file" accept=".py" multiple hidden data-picker>
+    <button type="button" class="secondary" data-folder-button>Import folder</button>
+    <input type="file" webkitdirectory multiple hidden data-folder>
     <button type="button" class="secondary" data-local-import hidden>Copy signed-out files</button>
     <button type="button" class="secondary" data-sync-files hidden>Sync files</button>
    </div>
@@ -333,7 +337,7 @@ const pythonPractice=(()=>{
    persist(workspace);renderFiles();
    practiceCloud.watch(account,{pad,show:msg=>el('[data-cloud]').textContent=msg,
     accept(before,after,next){
-     if(before!==raw||input.value!==current().code){
+     if(before!==raw||input.value!==editorText(current().code)){
       saved.textContent='Another window updated your files. Download unsaved edits before reopening Practice.';return
      }
      const previous=current();
@@ -352,8 +356,9 @@ const pythonPractice=(()=>{
     const files=workspace.files.slice(),start=files.length;
     for(const file of incoming){
      if(typeof file.code!=='string'||!/^.+\.py$/i.test(file.name))continue;
-     if(files.some(f=>f.name===file.name&&f.code===file.code))continue;
-     files.push({name:practiceCloud.unique(files,file.name),code:file.code})
+     const code=editorText(file.code);
+     if(files.some(f=>f.name===file.name&&editorText(f.code)===code))continue;
+     files.push({name:practiceCloud.unique(files,file.name),code})
     }
     if(files.length===start){status.textContent='No new Python files to import.';return}
     if(account!=='local'&&new TextEncoder().encode(JSON.stringify(files)).length+files.length*100>850000){
@@ -363,8 +368,10 @@ const pythonPractice=(()=>{
     if(workspace.files===files)status.textContent='Imported '+(files.length-start)+' Python file(s).'
    }
    el('[data-import]').onclick=()=>picker.click();
-   picker.onchange=async()=>{
-    const selected=Array.from(picker.files).filter(f=>/\.py$/i.test(f.name));picker.value='';
+   const folder=el('[data-folder]');
+   el('[data-folder-button]').onclick=()=>folder.click();
+   picker.onchange=folder.onchange=async function(){
+    const selected=Array.from(this.files).filter(f=>/\.py$/i.test(f.name));this.value='';
     if(selected.reduce((sum,f)=>sum+f.size,0)>850000){status.textContent='Choose less than 850 KB at once.';return}
     try{addFiles(await Promise.all(selected.map(async f=>({name:f.name,code:await f.text()}))))}
     catch{status.textContent='Could not read the selected files. Please try again.'}

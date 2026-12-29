@@ -403,6 +403,11 @@ console.log('Mixed tests, topic gates, missing assessments and Python completion
  assert.equal(imported.length,4);
  assert.equal(imported[3].name,'iteration (2).py');
  assert.equal(imported[1].code,'for i in range(3): print(i)');
+ picker.files=[{name:'windows.py',size:11,text:async()=>'a=1\r\nb=2\r\n'}];
+ await picker.onchange();
+ assert.equal(editor.value,'a=1\nb=2\n');
+ await picker.onchange();
+ assert.equal(JSON.parse(storage.getItem('nnp-python-files-v2:local')).files.length,5);
  console.log('Practice file migration, duplicate prevention, rename, switch and reopen passed.');
  assert.equal(JSON.stringify(career),snapshot);
  console.log('Practice editor, terminal, draft restoration and progress isolation passed.');
