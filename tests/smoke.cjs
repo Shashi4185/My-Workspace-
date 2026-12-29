@@ -395,6 +395,14 @@ console.log('Mixed tests, topic gates, missing assessments and Python completion
  assert.equal(find('[data-filename]').textContent,'iteration.py');
  assert.equal(editor.value,'for i in range(3): print(i)');
  assert.equal(JSON.parse(storage.getItem('nnp-python-files-v2:local')).files.length,2);
+ const picker=find('[data-picker]');
+ picker.files=[{name:'loops.py',size:7,text:async()=>'print(1)'},{name:'iteration.py',size:7,text:async()=>'print(2)'},{name:'ignore.txt',size:1}];
+ await picker.onchange();
+ assert.equal(editor.value,'print(1)');
+ const imported=JSON.parse(storage.getItem('nnp-python-files-v2:local')).files;
+ assert.equal(imported.length,4);
+ assert.equal(imported[3].name,'iteration (2).py');
+ assert.equal(imported[1].code,'for i in range(3): print(i)');
  console.log('Practice file migration, duplicate prevention, rename, switch and reopen passed.');
  assert.equal(JSON.stringify(career),snapshot);
  console.log('Practice editor, terminal, draft restoration and progress isolation passed.');

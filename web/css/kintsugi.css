@@ -175,6 +175,8 @@ body .project-tile[data-project-kind]:hover{border-color:var(--tone)}
 .practice-pad .actions{justify-content:space-between}
 .practice-pad small{color:var(--muted)}
 .practice-pad [role=status]:empty{display:none}
+.practice-pad [hidden]{display:none!important}
+.practice-pad [data-cloud]{display:block;margin-top:10px;color:var(--accent)}
 .practice-layout{display:grid;grid-template-columns:minmax(155px,23%) minmax(0,1fr);gap:12px;margin:16px 0}
 .practice-layout .py-workbench{margin:0}
 .practice-files{min-width:0;padding:12px;background:var(--field);border:1px solid var(--border);border-radius:12px}

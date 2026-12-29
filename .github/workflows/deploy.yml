@@ -23,6 +23,7 @@ jobs:
           for file in web/js/*.js web/sw.js; do node --check "$file"; done
           node tests/smoke.cjs
           node tests/python.cjs
+          node tests/practice-sync.cjs
           node tests/release.cjs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

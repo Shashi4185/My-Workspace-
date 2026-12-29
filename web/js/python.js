@@ -97,12 +97,141 @@ const pythonRunner=(()=>{
  return {run,editor};
 })();
 
+// Practice files sync independently of project scores and progress.
+// Revisions let simultaneous edits survive as separate copies.
+const practiceCloud=(()=>{
+ let session=null;
+ const key=uid=>'nnp-python-files-v2:'+uid;
+ function unique(files,name){
+  const used=new Set(files.map(f=>f.name.toLowerCase()));
+  let choice=name;
+  for(let i=2;used.has(choice.toLowerCase());i++)choice=name.replace(/\.py$/i,'')+' ('+i+').py';
+  return choice
+ }
+ function merge(local,remote){
+  const files=remote.map(f=>({...f})),localOrder=[];
+  for(const item of local){
+   let match=files.find(f=>f.id===item.id);
+   if(!match&&item.starter&&files.length){localOrder.push(files[0]);continue}
+   if(!match||match.name!==item.name||match.code!==item.code){
+    if(!match||item.pending){
+     if(match&&item.rev===match.rev){
+      match.name=unique(files.filter(f=>f!==match),item.name);
+      match.code=item.code;match.rev++;
+     }else{
+      const same=files.find(f=>f.name===item.name&&f.code===item.code);
+      if(same)match=same;
+      else{
+       const id=match?crypto.randomUUID():item.id;
+       match={id,name:unique(files,item.name),code:item.code,rev:1};
+       files.push(match);
+      }
+     }
+    }
+   }
+   localOrder.push(match);
+  }
+  return {files,localOrder}
+ }
+ function notify(s,message){
+  if(s!==session)return;
+  s.message=message;
+  if(s.view?.pad.isConnected)s.view.show(message);
+ }
+ function queue(uid,delay=700){
+  const s=session;
+  if(!s||s.uid!==uid)return;
+  if(s.busy){s.again=true;return}
+  clearTimeout(s.timer);
+  notify(s,'Syncing practice files…');
+  s.timer=setTimeout(()=>sync(s),delay)
+ }
+ async function sync(s){
+  if(s!==session||s.busy)return;
+  s.busy=true;
+  try{
+   const storageKey=key(s.uid),before=localStorage.getItem(storageKey);
+   const old=localStorage.getItem('nnp-python-practice-v1:'+s.uid);
+   const state=before?JSON.parse(before):{active:0,files:old===null?[]:[{name:'practice.py',code:old}]};
+   const local=state.files.map(f=>f.id?f:{...f,id:crypto.randomUUID(),pending:true});
+   const merged=await s.sdk.runTransaction(s.db,async tx=>{
+    const snap=await tx.get(s.ref);
+    if(s!==session)throw Error('Account changed');
+    const prior=snap.exists()?snap.data().files:[];
+    if(!Array.isArray(prior)||!prior.every(f=>typeof f.id==='string'&&typeof f.code==='string'&&typeof f.name==='string'&&Number.isInteger(f.rev)))throw Error('Invalid cloud files');
+    const out=merge(local,prior);
+    if(JSON.stringify(out.files)!==JSON.stringify(prior)){
+     if(new TextEncoder().encode(JSON.stringify(out.files)).length>850000)throw Error('size');
+     tx.set(s.ref,{files:out.files})
+    }
+    return out
+   });
+   if(s!==session)return;
+   if(merged.files.length){
+    const now=localStorage.getItem(storageKey);
+    let next;
+    if(before===now){
+     const active=Math.max(0,merged.files.indexOf(merged.localOrder[state.active]));
+     next={active,files:merged.files}
+    }else{
+     // Rebase keystrokes typed while this transaction was in flight.
+     next=JSON.parse(now);
+     next.files=next.files.map(f=>{
+      const i=local.findIndex(item=>item.id===f.id);
+      if(i<0)return f;
+      const sent=local[i],ack=merged.localOrder[i];
+      if(!sent.pending&&sent.rev!==ack.rev)return f;
+      return {...f,id:ack.id,rev:ack.rev,pending:f.name!==sent.name||f.code!==sent.code}
+     });
+     s.again=true
+    }
+    const raw=JSON.stringify(next);
+    if(raw!==now){
+     localStorage.setItem(storageKey,raw);
+     if(s.view?.pad.isConnected)s.view.accept(now,raw,next)
+    }
+   }
+   notify(s,s.again?'Syncing practice files…':'Practice files synced to your account')
+  }catch(e){
+   notify(s,e.message==='size'?'Practice sync paused · file collection exceeds 850 KB. Download a backup.':'Practice sync paused · check your connection and try Sync files.')
+  }finally{
+   s.busy=false;
+   if(session===s&&s.again){s.again=false;queue(s.uid)}
+  }
+ }
+ function connect(sdk,db,uid){
+  if(session){session.stop?.();clearTimeout(session.timer)}
+  session=null;
+  if(!uid)return;
+  const ref=sdk.doc(db,'users',uid,'nenu_na_piccha','practiceFiles');
+  const s=session={uid,ref,sdk,db,message:'Connecting practice files…'};
+  s.stop=sdk.onSnapshot(ref,snap=>{
+   if(session===s&&!snap.metadata.hasPendingWrites&&!snap.metadata.fromCache)queue(uid,100)
+  },()=>notify(s,'Practice sync paused · check account access.'));
+  queue(uid,50)
+ }
+ function watch(uid,view){
+  if(session?.uid===uid){
+   session.view=view;view.show(session.message);queue(uid,100)
+  }else view.show(uid==='local'?'Device only · connect Google for account sync.':'Waiting for account sync…')
+ }
+ return {connect,queue,watch,merge,unique,retry(){if(session)queue(session.uid,0)}}
+})();
+
 const pythonPractice=(()=>{
  function section(p){
   if(p.id!=='career')return '';
   return `<section class="section card practice-pad"><details id="practicePad">
    <summary><strong>Practice</strong> <span>Python editor &amp; terminal</span></summary>
    <p class="muted">Run your own Python code here. Your tests and accuracy stay unchanged.</p>
+   <div class="actions">
+    <button type="button" class="secondary" data-import>Import .py files</button>
+    <input type="file" accept=".py" multiple hidden data-picker>
+    <button type="button" class="secondary" data-local-import hidden>Copy signed-out files</button>
+    <button type="button" class="secondary" data-sync-files hidden>Sync files</button>
+   </div>
+   <small data-cloud aria-live="polite"></small>
+   <p class="hint">Choose files to copy into Practice. Signed-in files sync with your Google account. Edits to the originals on your laptop stay separate. Leave passwords and API keys out of your code.</p>
    <div class="practice-layout">
    <aside class="practice-files"><strong>Files</strong>
     <button type="button" class="secondary" data-new-file>＋ New file</button>
@@ -136,7 +265,8 @@ const pythonPractice=(()=>{
    let raw=null,workspace,revision=0;
    try{
     raw=localStorage.getItem(key);
-    workspace=raw===null?{active:0,files:[{name:'practice.py',code:localStorage.getItem('nnp-python-practice-v1:'+account)??'print("Hello, Python!")'}]}:JSON.parse(raw);
+    const oldDraft=localStorage.getItem('nnp-python-practice-v1:'+account);
+    workspace=raw===null?{active:0,files:[{name:'practice.py',starter:oldDraft===null,code:oldDraft??'print("Hello, Python!")'}]}:JSON.parse(raw);
     if(!Number.isInteger(workspace.active)||!Array.isArray(workspace.files)||!workspace.files[workspace.active]||
        !workspace.files.every(f=>typeof f.name==='string'&&typeof f.code==='string'))throw Error();
    }catch{
@@ -146,13 +276,18 @@ const pythonPractice=(()=>{
    }
    function persist(next){
     try{
+     if((window.nnpSync?.account?.()||'local')!==account){saved.textContent='Account changed. Reopen Practice.';return false}
      if(localStorage.getItem(key)!==raw){
       saved.textContent='Files changed in another window. Download your edits before reopening Practice.';
       return false
      }
+     if(account!=='local')for(const file of next.files){
+      if(!file.id){file.id=crypto.randomUUID();file.pending=true}
+     }
      const encoded=JSON.stringify(next);
      localStorage.setItem(key,encoded);
      raw=encoded;workspace=next;
+     if(account!=='local')practiceCloud.queue(account);
      saved.textContent='Saved on this device · Ctrl / ⌘ + S to save · Ctrl / ⌘ + Enter to run';
      return true
     }catch{
@@ -168,6 +303,7 @@ const pythonPractice=(()=>{
     list.innerHTML=workspace.files.map((f,i)=>`<button type="button" data-file="${i}" aria-current="${i===workspace.active}">${escapeHTML(f.name)}</button>`).join('');
    }
    function saveFile(){
+    if(current().code!==input.value){delete current().starter;if(account!=='local')current().pending=true}
     current().code=input.value;
     return persist(workspace)
    }
@@ -190,11 +326,58 @@ const pythonPractice=(()=>{
     current().code=input.value;
     const files=workspace.files.slice();
     if(rename){
-     files[workspace.active]={name,code:input.value};
+     files[workspace.active]={...current(),name,code:input.value,starter:false,pending:true};
      if(persist({...workspace,files})){renderFiles();status.textContent=''}
     }else openFile({active:files.length,files:[...files,{name,code:''}]})
    }
    persist(workspace);renderFiles();
+   practiceCloud.watch(account,{pad,show:msg=>el('[data-cloud]').textContent=msg,
+    accept(before,after,next){
+     if(before!==raw||input.value!==current().code){
+      saved.textContent='Another window updated your files. Download unsaved edits before reopening Practice.';return
+     }
+     const previous=current();
+     workspace=next;raw=after;
+     if(current().code!==previous.code||current().id!==previous.id){
+      revision++;input.value=current().code;terminal.textContent='';paint();
+     }
+     renderFiles()
+    }
+   });
+   const sync=el('[data-sync-files]'),local=el('[data-local-import]'),picker=el('[data-picker]');
+   sync.hidden=account==='local';
+   sync.onclick=()=>practiceCloud.queue(account,0);
+   function addFiles(incoming){
+    if(!pad.isConnected||(window.nnpSync?.account?.()||'local')!==account)return;
+    const files=workspace.files.slice(),start=files.length;
+    for(const file of incoming){
+     if(typeof file.code!=='string'||!/^.+\.py$/i.test(file.name))continue;
+     if(files.some(f=>f.name===file.name&&f.code===file.code))continue;
+     files.push({name:practiceCloud.unique(files,file.name),code:file.code})
+    }
+    if(files.length===start){status.textContent='No new Python files to import.';return}
+    if(account!=='local'&&new TextEncoder().encode(JSON.stringify(files)).length+files.length*100>850000){
+     status.textContent='This selection exceeds the 850 KB account limit. Choose fewer files.';return
+    }
+    openFile({active:start,files});
+    if(workspace.files===files)status.textContent='Imported '+(files.length-start)+' Python file(s).'
+   }
+   el('[data-import]').onclick=()=>picker.click();
+   picker.onchange=async()=>{
+    const selected=Array.from(picker.files).filter(f=>/\.py$/i.test(f.name));picker.value='';
+    if(selected.reduce((sum,f)=>sum+f.size,0)>850000){status.textContent='Choose less than 850 KB at once.';return}
+    try{addFiles(await Promise.all(selected.map(async f=>({name:f.name,code:await f.text()}))))}
+    catch{status.textContent='Could not read the selected files. Please try again.'}
+   };
+   if(account!=='local'){
+    try{
+     const guest=JSON.parse(localStorage.getItem('nnp-python-files-v2:local')||'null');
+     const draft=localStorage.getItem('nnp-python-practice-v1:local');
+     const files=guest?.files||(draft===null?[]:[{name:'practice.py',code:draft}]);
+     local.hidden=!files.length;
+     local.onclick=()=>{if(confirm('Copy these device files to your signed-in account?\n'+files.map(f=>f.name).join('\n')))addFiles(files)}
+    }catch{local.hidden=true}
+   }
    list.onclick=e=>{
     const button=e.target.closest('[data-file]');
     if(!button)return;

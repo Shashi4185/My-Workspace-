@@ -107,6 +107,7 @@ async function flush(){
 }
 function friendly(e){const code=e?.code||'';if(code==='permission-denied')return 'Firestore permission denied. Check the user-scoped security rules.';if(code==='auth/unauthorized-domain')return 'Add this site domain to Firebase Authentication authorized domains.';if(code==='auth/popup-closed-by-user')return 'Google sign-in was closed. Try again.';if(code==='auth/popup-blocked')return 'The popup was blocked. Allow popups for this website in Chrome and try again.';if(code==='auth/redirect-cancelled-by-user')return 'The sign-in was cancelled. Try again.';if(code==='unavailable'||code==='auth/network-request-failed')return 'Network unavailable. Your local changes are retained.';return e?.message||'The connection failed. Try again.'}
 async function initializeUser(next){
+ practiceCloud.connect(sdk,firestore,next?.uid);
  const previousUser=user;const token=++epoch;clearTimeout(timer);unsub?.();unsub=null;busy=false;ready=false;dirty=false;base=null;desired=null;revision=0;conflict=false;remotePending=false;user=next;
  if(!next){initializing=false;ref=null;setStatus('Not connected');if(previousUser)appBridge.setState(appBridge.getLegacy(),{goHome:true});return}
  initializing=true;ref=rootRef(next.uid);setStatus('Connecting…');
@@ -221,4 +222,4 @@ async function initialize(){if(initializing||sdk)return;initializing=true;setSta
 }
 window.nnpSync={save,render,isConnected:()=>!!user,account:()=>user?.uid||null,isReady:()=>!!user&&ready&&!initializing&&!conflict&&!remotePending,signOut:disconnect,async flushNow(){const token=epoch;if(!this.isReady()||busy)return false;if(dirty)await flush();return token===epoch&&this.isReady()&&!dirty&&!busy}};
 initialize();
-window.addEventListener('online',()=>{if(user&&ready&&dirty&&!conflict&&!remotePending)retry()});
+window.addEventListener('online',()=>{practiceCloud.retry();if(user&&ready&&dirty&&!conflict&&!remotePending)retry()});
