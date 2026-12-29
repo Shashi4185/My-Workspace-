@@ -46,6 +46,13 @@ function device(){
  b.refresh();await b.flush();
  assert.deepEqual(b.read().files.map(f=>f.code),['print(4)','print(3)']);
  assert.equal(b.read().files[1].name,'example (2).py');
+ const tree=b.read();
+ tree.folders=['Empty'];
+ Object.assign(tree.files[0],{name:'Lesson/example.py',pending:true});
+ b.store(tree);b.refresh();await b.flush();a.refresh();await a.flush();
+ assert.equal(a.read().files[0].name,'Lesson/example.py');
+ assert.equal(a.read().files.length,2);
+ assert.deepEqual(a.read().folders,['Empty']);
  b.connect('different');await b.flush();
  assert.deepEqual([...server.keys()],['users/person/nenu_na_piccha/practiceFiles']);
  console.log('Practice sync simulation passed: existing files, second device, offline conflicts and account isolation.');

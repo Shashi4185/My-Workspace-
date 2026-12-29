@@ -408,6 +408,17 @@ console.log('Mixed tests, topic gates, missing assessments and Python completion
  assert.equal(editor.value,'a=1\nb=2\n');
  await picker.onchange();
  assert.equal(JSON.parse(storage.getItem('nnp-python-files-v2:local')).files.length,5);
+ const folder=find('[data-folder]');
+ folder.files=[{...picker.files[0],webkitRelativePath:'root/A/windows.py'},{...picker.files[0],webkitRelativePath:'root/B/C/windows.py'}];
+ await folder.onchange();
+ await folder.onchange();
+ nameFile('[data-new-folder]','Empty');
+ const tree=JSON.parse(storage.getItem('nnp-python-files-v2:local'));
+ assert.deepEqual(tree.folders,['Empty']);
+ assert.equal(tree.files.length,6);
+ assert.equal(tree.files[4].name,'A/windows.py');
+ assert.equal(tree.files[5].name,'B/C/windows.py');
+ assert(find('[data-files]').innerHTML.includes('data-path="B/C/"'));
  console.log('Practice file migration, duplicate prevention, rename, switch and reopen passed.');
  assert.equal(JSON.stringify(career),snapshot);
  console.log('Practice editor, terminal, draft restoration and progress isolation passed.');

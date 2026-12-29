@@ -191,6 +191,9 @@ body .project-tile[data-project-kind]:hover{border-color:var(--tone)}
 @media(max-width:740px){
  .practice-layout{grid-template-columns:minmax(0,1fr)}
  .practice-files strong{display:inline;margin-right:16px}
- .practice-files [data-files]{display:flex;overflow-x:auto}
- .practice-files [data-file]{flex:none;max-width:200px}
+ .practice-files [data-files]{max-height:240px}
 }
+.practice-files [data-path]{min-width:0;padding-left:8px;border-left:1px solid var(--border)}
+.practice-files [data-path] summary{font-size:.92rem;font-weight:600;overflow-wrap:anywhere}
+.practice-files [data-file]{width:100%;display:block}
+.practice-files [data-new-folder]{margin-top:6px}

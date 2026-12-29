@@ -160,9 +160,12 @@ const practiceCloud=(()=>{
     const prior=snap.exists()?snap.data().files:[];
     if(!Array.isArray(prior)||!prior.every(f=>typeof f.id==='string'&&typeof f.code==='string'&&typeof f.name==='string'&&Number.isInteger(f.rev)))throw Error('Invalid cloud files');
     const out=merge(local,prior);
-    if(JSON.stringify(out.files)!==JSON.stringify(prior)){
-     if(new TextEncoder().encode(JSON.stringify(out.files)).length>850000)throw Error('size');
-     tx.set(s.ref,{files:out.files})
+    const folders=snap.exists()?snap.data().folders||[]:[];
+    out.folders=[...new Set([...folders,...(state.folders||[])])];
+    if(out.folders.length!==folders.length||JSON.stringify(out.files)!==JSON.stringify(prior)){
+     const payload={files:out.files,folders:out.folders};
+     if(new TextEncoder().encode(JSON.stringify(payload)).length>850000)throw Error('size');
+     tx.set(s.ref,payload)
     }
     return out
    });
@@ -172,7 +175,7 @@ const practiceCloud=(()=>{
     let next;
     if(before===now){
      const active=Math.max(0,merged.files.indexOf(merged.localOrder[state.active]));
-     next={active,files:merged.files}
+     next={active,files:merged.files,folders:merged.folders}
     }else{
      // Rebase keystrokes typed while this transaction was in flight.
      next=JSON.parse(now);
@@ -239,6 +242,7 @@ const pythonPractice=(()=>{
    <div class="practice-layout">
    <aside class="practice-files"><strong>Files</strong>
     <button type="button" class="secondary" data-new-file>＋ New file</button>
+    <button type="button" class="secondary" data-new-folder>＋ New folder</button>
     <div role="group" aria-label="Saved Python files" data-files></div>
    </aside>
    <div class="py-workbench">
@@ -302,9 +306,31 @@ const pythonPractice=(()=>{
    const current=()=>workspace.files[workspace.active];
    input.value=current().code;
    const paint=pythonRunner.editor(pad,input);
+   const leaf=path=>path.split('/').pop();
+   const expanded=new Set();
    function renderFiles(){
     el('[data-filename]').textContent=current().name;
-    list.innerHTML=workspace.files.map((f,i)=>`<button type="button" data-file="${i}" aria-current="${i===workspace.active}">${escapeHTML(f.name)}</button>`).join('');
+    const root={dirs:new Map(),items:[],count:0};
+    function folderAt(parts,increment){
+     let node=root;
+     for(const part of parts){
+      if(!node.dirs.has(part))node.dirs.set(part,{dirs:new Map(),items:[],count:0});
+      node=node.dirs.get(part);node.count+=increment;
+     }
+     return node
+    }
+    for(const path of workspace.folders||[])folderAt(path.split('/'),0);
+    workspace.files.forEach((f,i)=>folderAt(f.name.split('/').slice(0,-1),1).items.push(i));
+    function tree(node,prefix){
+     const folders=[...node.dirs].sort(([a],[b])=>a.localeCompare(b)).map(([name,child])=>{
+      const path=prefix+name+'/';
+      return `<details data-path="${escapeHTML(path)}" ${expanded.has(path)||current().name.startsWith(path)?'open':''}><summary>${escapeHTML(name)} <small>${child.count}</small></summary>${tree(child,path)||'<small>Empty folder</small>'}</details>`
+     });
+     const buttons=node.items.map(i=>`<button type="button" data-file="${i}" aria-current="${i===workspace.active}">${escapeHTML(leaf(workspace.files[i].name))}</button>`);
+     return folders.concat(buttons).join('')
+    }
+    list.innerHTML=tree(root,'');
+    list.querySelectorAll('[data-path]').forEach(d=>d.ontoggle=()=>d.open?expanded.add(d.dataset.path):expanded.delete(d.dataset.path));
    }
    function saveFile(){
     if(current().code!==input.value){delete current().starter;if(account!=='local')current().pending=true}
@@ -317,13 +343,13 @@ const pythonPractice=(()=>{
     terminal.textContent=status.textContent='';renderFiles();paint();input.focus()
    }
    function nameFile(rename){
-    const answer=prompt(rename?'Rename Python file':'New Python file name',rename?current().name:'');
+    const answer=prompt(rename?'Rename Python file':'New Python file name or folder/name',rename?leaf(current().name):'');
     if(answer===null)return;
     const base=answer.trim().replace(/\.py$/i,'').trim();
-    if(!base||base.length>100||/[\\/:*?"<>|\x00-\x1f]/.test(base)||/^\.+$/.test(base)){
-     status.textContent='Choose a file name without path separators or special characters.';return
+    if(!validPath(base)||(rename&&base.includes('/'))){
+     status.textContent='Choose a valid file name.';return
     }
-    const name=base+'.py';
+    const name=(rename?current().name.slice(0,current().name.lastIndexOf('/')+1):'')+base+'.py';
     if(workspace.files.some((f,i)=>(!rename||i!==workspace.active)&&f.name.toLowerCase()===name.toLowerCase())){
      status.textContent='A file with that name already exists.';return
     }
@@ -332,8 +358,19 @@ const pythonPractice=(()=>{
     if(rename){
      files[workspace.active]={...current(),name,code:input.value,starter:false,pending:true};
      if(persist({...workspace,files})){renderFiles();status.textContent=''}
-    }else openFile({active:files.length,files:[...files,{name,code:''}]})
+    }else openFile({...workspace,active:files.length,files:[...files,{name,code:''}]})
    }
+   function validPath(path){
+    return path.length<=1024&&path.split('/').every(part=>part.trim()&&!/^\.+$/.test(part)&&!/[\\:*?"<>|\x00-\x1f]/.test(part))
+   }
+   el('[data-new-folder]').onclick=()=>{
+    const path=prompt('New folder name or path')?.trim();
+    if(!path)return;
+    if(!validPath(path)){status.textContent='Choose a valid folder name.';return}
+    if(persist({...workspace,folders:[...new Set([...(workspace.folders||[]),path])]})){
+     renderFiles();status.textContent='Folder saved.'
+    }
+   };
    persist(workspace);renderFiles();
    practiceCloud.watch(account,{pad,show:msg=>el('[data-cloud]').textContent=msg,
     accept(before,after,next){
@@ -354,18 +391,28 @@ const pythonPractice=(()=>{
    function addFiles(incoming){
     if(!pad.isConnected||(window.nnpSync?.account?.()||'local')!==account)return;
     const files=workspace.files.slice(),start=files.length;
+    let moved=0;
     for(const file of incoming){
      if(typeof file.code!=='string'||!/^.+\.py$/i.test(file.name))continue;
      const code=editorText(file.code);
+     if(!validPath(file.name))continue;
+     if(file.name.includes('/')){
+      if(files.some(f=>f.name===file.name))continue;
+      const index=files.findIndex(f=>f.name===leaf(file.name)&&editorText(f.code)===code);
+      if(index>=0){
+       files[index]={...files[index],name:file.name,pending:true};
+       moved++;continue
+      }
+     }
      if(files.some(f=>f.name===file.name&&editorText(f.code)===code))continue;
      files.push({name:practiceCloud.unique(files,file.name),code})
     }
-    if(files.length===start){status.textContent='No new Python files to import.';return}
+    if(files.length===start&&!moved){status.textContent='No new Python files to import.';return}
     if(account!=='local'&&new TextEncoder().encode(JSON.stringify(files)).length+files.length*100>850000){
      status.textContent='This selection exceeds the 850 KB account limit. Choose fewer files.';return
     }
-    openFile({active:start,files});
-    if(workspace.files===files)status.textContent='Imported '+(files.length-start)+' Python file(s).'
+    openFile({...workspace,active:files.length>start?start:workspace.active,files});
+    if(workspace.files===files)status.textContent='Organized '+moved+' existing files · Imported '+(files.length-start)+' new files.'
    }
    el('[data-import]').onclick=()=>picker.click();
    const folder=el('[data-folder]');
@@ -373,7 +420,7 @@ const pythonPractice=(()=>{
    picker.onchange=folder.onchange=async function(){
     const selected=Array.from(this.files).filter(f=>/\.py$/i.test(f.name));this.value='';
     if(selected.reduce((sum,f)=>sum+f.size,0)>850000){status.textContent='Choose less than 850 KB at once.';return}
-    try{addFiles(await Promise.all(selected.map(async f=>({name:f.name,code:await f.text()}))))}
+    try{addFiles(await Promise.all(selected.map(async f=>({name:f.webkitRelativePath?.split('/').slice(1).join('/')||f.name,code:await f.text()}))))}
     catch{status.textContent='Could not read the selected files. Please try again.'}
    };
    if(account!=='local'){
@@ -398,7 +445,7 @@ const pythonPractice=(()=>{
    el('[data-download-file]').onclick=()=>{
     const link=document.createElement('a');
     link.href=URL.createObjectURL(new Blob([input.value],{type:'text/plain;charset=utf-8'}));
-    link.download=current().name;link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+    link.download=leaf(current().name);link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)
    };
    input.oninput=()=>{paint();saveFile()};
    input.onkeydown=e=>{
