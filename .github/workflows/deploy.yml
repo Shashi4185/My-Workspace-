@@ -18,6 +18,8 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Validate JavaScript and asset paths
         run: |
           for file in web/js/*.js web/sw.js; do node --check "$file"; done

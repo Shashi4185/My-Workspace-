@@ -30,7 +30,7 @@
   const check=document.getElementById('checkUpdates');
   const notice=document.getElementById('newRelease');
   const status=document.getElementById('releaseStatus');
-  const label='Version '+current.slice(0,7);
+  const label='Version '+(document.documentElement.dataset.version||'local');
   status.textContent=label;
   let lastCheck=0;
   const edited=new WeakSet();
@@ -54,10 +54,10 @@
     try{
       const response=await fetch('./version.json?t='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(12000)});
       if(!response.ok)throw Error();
-      const {version}=await response.json();
+      const {version,label:upcoming}=await response.json();
       if(!/^[a-f0-9]{40}$/.test(version))throw Error();
       notice.hidden=version===current;
-      status.textContent=notice.hidden?label+' · Up to date':'Update available · '+version.slice(0,7);
+      status.textContent=notice.hidden?label+' · Up to date':'Update available'+(upcoming?' · '+upcoming:'');
       if(!manual){
         if(!opening||notice.hidden)return;
         // Avoid repeated reloads while GitHub Pages edges are catching up.
