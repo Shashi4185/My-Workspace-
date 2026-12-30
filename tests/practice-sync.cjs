@@ -78,3 +78,38 @@ function device(){
  assert.equal(library.files.length,3);
  console.log('Laptop additions, updates, preserved concurrent edits and non-destructive removals passed.');
 }
+
+(async()=>{
+ const stub={addEventListener(){}};
+ const api=vm.runInNewContext(source+';'+fs.readFileSync('web/js/folder-sync.js','utf8')+';window.practiceFolder',{window:stub,document:stub,crypto:require('node:crypto')});
+ const disk=new Map([['Sets/a.py','old\r\n']]);
+ function directory(path=''){
+  return {
+   getDirectoryHandle:name=>directory(path+name+'/'),
+   getFileHandle(name,{create}){
+    const key=path+name;
+    if(!disk.has(key)){assert(create);disk.set(key,'')}
+    let staged;
+    return {getFile:()=>({text:()=>disk.get(key)}),
+     createWritable:()=>({write:value=>{staged=value},close:()=>disk.set(key,staged),abort(){}})}
+   }
+  }
+ }
+ const files=[{name:'Sets/a.py',code:'edit\n'},{name:'Lists/sub/new.py',code:'new'}];
+ const records=[{name:'Sets/a.py',code:'old\n'}];
+ const run=(items=files)=>api.writeBack(directory(),items,records,[],()=>true);
+ assert.equal(await run(),0);
+ assert.equal(disk.get('Sets/a.py'),'edit\r\n');
+ assert.equal(disk.get('Lists/sub/new.py'),'new');
+ assert.equal(records.length,2);
+ disk.set('Sets/a.py','concurrent');
+ files[0].code='app';
+ assert.equal(await run(),1);
+ assert.equal(disk.get('Sets/a.py'),'concurrent');
+ assert.equal(await run([{name:'../escape.py',code:'x'},{name:'other.js',code:'x'}]),2);
+ const state={files};
+ const next=api.reconcile(state,{files:[{name:'Sets/a.py',code:'concurrent'}],folders:[]},records);
+ await api.writeBack(directory(),files,next,records,()=>true);
+ assert.equal(disk.get('Sets/a (app copy).py'),'app');
+ console.log('Nested two-way writes, line endings, path checks and conflict copies passed.');
+})().catch(error=>{console.error(error);process.exitCode=1});

@@ -19,7 +19,13 @@ window.practiceFolder=(()=>{
   const button=root.querySelector('[data-link-folder]');
   button.disabled=!s||!window.showDirectoryPicker;
   button.textContent=s?.link?s.permission?'Allow folder access':'Change folder':'Link laptop folder';
-  root.querySelector('[data-unlink-folder]').hidden=!s?.link;
+  const toggle=root.querySelector('[data-two-way]');
+  toggle.hidden=!s?.link;
+  toggle.textContent=s?.link?.twoWay?'Stop writing to laptop':'Enable two-way sync';
+  const unlink=root.querySelector('[data-unlink-folder]');
+  unlink.hidden=!s?.link;
+  if(s?.busy)button.disabled=true;
+  toggle.disabled=unlink.disabled=!!s?.busy;
   root.querySelector('[data-link-state]').textContent=!window.showDirectoryPicker?'Link folders from desktop Chrome or Edge.':!s?'Connect Google to link this laptop.':s.message||'Choose a trusted folder. New and changed .py files in its subfolders sync to your account while this app is open. Laptop files are read only.'
  }
  async function collect(dir,output,prefix=''){
@@ -33,7 +39,7 @@ window.practiceFolder=(()=>{
     const file=await entry.getFile();
     output.bytes+=file.size;
     if(output.bytes>850000)throw Error('Folder exceeds 850 KB. Choose a smaller folder.');
-    const code=(await file.text()).replace(/\r\n?/g,'\n');
+    const code=normalize(await file.text());
     output.files.push({name,code})
    }
   }
@@ -45,7 +51,7 @@ window.practiceFolder=(()=>{
   for(const {name,code} of scan.files){
    const old=prior.get(name);
    let file=files.find(f=>f.name===name);
-   if(old&&old.code===code){records.push(old);continue}
+   if(old&&old.code===code){records.push({...old});continue}
    if(file&&file.code.replace(/\r\n?/g,'\n')!==code){
     const previous=file.code.replace(/\r\n?/g,'\n');
     if(!old||previous!==old.code){
@@ -61,25 +67,71 @@ window.practiceFolder=(()=>{
   }
   return records
  }
+ const normalize=code=>code.replace(/\r\n?/g,'\n');
+ async function writeBack(dir,files,records,baseline,active){
+  const disk=new Map(records.map(f=>[f.name,f]));
+  const prior=new Map(baseline.map(f=>[f.name,f]));
+  const names=new Set();
+  let skipped=0;
+  for(const {name,code,starter} of files){
+   const old=disk.get(name),next=normalize(code);
+   if(starter||old?.code===next)continue;
+   const parts=name.split('/'),leaf=parts.pop();
+   if(!/\.py$/i.test(leaf)||parts.concat(leaf).some(p=>!p||p.startsWith('.')||/[. ]$|[\\:*?"<>|\x00-\x1f]/.test(p)||['venv','node_modules','__pycache__'].includes(p))||
+      names.has(name.toLowerCase())||records.some(f=>f.name!==name&&f.name.toLowerCase()===name.toLowerCase())){
+    skipped++;continue
+   }
+   names.add(name.toLowerCase());
+   // A removed laptop file stays removed until the app copy changes.
+   if(!old&&prior.get(name)?.code===next){records.push(prior.get(name));continue}
+   let parent=dir;
+   for(const part of parts){
+    if(!active())throw Error('Account changed.');
+    parent=await parent.getDirectoryHandle(part,{create:true})
+   }
+   if(!active())throw Error('Account changed.');
+   const handle=await parent.getFileHandle(leaf,{create:!old});
+   const stream=await handle.createWritable({mode:'exclusive'});
+   try{
+    const original=await (await handle.getFile()).text();
+    if(normalize(original)!==(old?.code??'')){
+     await stream.abort();skipped++;continue
+    }
+    await stream.write(original.includes('\r\n')?next.replace(/\n/g,'\r\n'):next);
+    if(!active()||await (await handle.getFile()).text()!==original){
+     await stream.abort();skipped++;continue
+    }
+    await stream.close()
+   }catch(e){await stream.abort().catch(()=>{});throw e}
+   if(old)old.code=next;
+   else records.push({name,code:next})
+  }
+  return skipped
+ }
  async function scan(s){
   if(!s?.link||s.busy||s!==session)return;
   const link=s.link;
-  s.busy=true;
+  s.busy=true;render();
   try{
-   if(await link.dir.queryPermission({mode:'read'})!=='granted'){
-    s.permission=true;s.message='Allow read access again to resume syncing '+link.dir.name+'.';return
+   if(await link.dir.queryPermission({mode:link.twoWay?'readwrite':'read'})!=='granted'){
+    s.permission=true;s.message='Allow folder access again to resume syncing '+link.dir.name+'.';return
    }
    s.permission=false;
    const data={files:[],folders:[],bytes:0};
    await collect(link.dir,data);
    if(s!==session||s.link!==link)return;
-   let records;
-   practiceCloud.applyFolder(s.uid,state=>{records=reconcile(state,data,link.baseline)});
+   let records,files;
+   practiceCloud.applyFolder(s.uid,state=>{records=reconcile(state,data,link.baseline);files=state.files});
+   const active=()=>s===session&&link===s.link;
+   const skipped=link.twoWay?await writeBack(link.dir,files,records,link.baseline,active):0;
+   if(!active())return;
    if(JSON.stringify(records)!==JSON.stringify(link.baseline)){
-    await store(s.uid,{dir:link.dir,baseline:records});
+    await store(s.uid,{...link,baseline:records});
     link.baseline=records
    }
-   s.message=link.dir.name+' · '+records.length+' Python files · Checked '+new Date().toLocaleTimeString()+'. Laptop → account only. Checks every 15 seconds while open and on return.'
+   s.message=link.dir.name+' · '+files.length+' Python files · Checked '+new Date().toLocaleTimeString()+
+    (link.twoWay?'. Two-way sync. Deletions stay local.':'. Laptop → account only. Enable two-way sync to write all account Python files into this folder.')+
+    ' Checks every 15 seconds while open and on return.'+(skipped?' Skipped '+skipped+' changed or unsupported paths.':'')
   }catch(e){s.message='Folder sync paused. '+e.message}
   finally{s.busy=false;render()}
  }
@@ -98,12 +150,28 @@ window.practiceFolder=(()=>{
  }
  function bind(root,account){
   view={root,account};render();
+  root.querySelector('[data-two-way]').onclick=async()=>{
+   const s=session;
+   if(!s?.link||s.uid!==account||s.busy)return;
+   const link=s.link,twoWay=!link.twoWay;
+   s.busy=true;render();
+   try{
+    if(twoWay&&await link.dir.requestPermission({mode:'readwrite'})!=='granted'){
+     s.message='Write access declined. Laptop → account only.';return
+    }
+    if(s!==session)return;
+    const next={...link,twoWay};
+    await store(account,next);s.link=next
+   }catch(e){s.message=e.message;return}
+   finally{s.busy=false;render()}
+   await scan(s)
+  };
   root.querySelector('[data-link-folder]').onclick=async()=>{
    const s=session;
    if(!s||s.uid!==account)return;
    try{
     if(s.permission&&s.link){
-     await s.link.dir.requestPermission({mode:'read'})
+     await s.link.dir.requestPermission({mode:s.link.twoWay?'readwrite':'read'})
     }else{
      const dir=await window.showDirectoryPicker({mode:'read',id:'python-practice'});
      if(s!==session)return;
@@ -124,5 +192,5 @@ window.practiceFolder=(()=>{
  window.addEventListener('focus',()=>scan(session));
  window.addEventListener('online',()=>scan(session));
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)scan(session)});
- return {connect,bind,reconcile,collect}
+ return {connect,bind,reconcile,collect,writeBack}
 })();

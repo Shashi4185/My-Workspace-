@@ -271,7 +271,7 @@ const pythonPractice=(()=>{
    </div>
    <small data-cloud aria-live="polite"></small>
    <p class="hint">Choose files to copy into Practice. Signed-in files sync with your Google account. Link a folder for automatic laptop updates. Leave passwords and API keys out of your code.</p>
-<div class="actions"><button class="secondary" type="button" data-link-folder>Link laptop folder</button><button class="secondary" type="button" data-unlink-folder hidden>Unlink</button></div><p class="hint" data-link-state></p>
+<div class="actions"><button class="secondary" type="button" data-link-folder>Link laptop folder</button><button class="secondary" type="button" data-two-way hidden>Enable two-way sync</button><button class="secondary" type="button" data-unlink-folder hidden>Unlink</button></div><p class="hint" data-link-state></p>
    <aside class="practice-files">
     <button type="button" class="secondary" data-new-file>＋ New file</button>
     <button type="button" class="secondary" data-new-folder>＋ New folder</button>
