@@ -33,7 +33,7 @@ const storage={getItem:k=>items.get(k)||null,setItem:(k,v)=>items.set(k,String(v
 const sandbox={document:doc,localStorage:storage,sessionStorage:storage,console,Intl,Date,URL,Map,Set,structuredClone,setInterval(){},setTimeout(){},clearTimeout(){},alert(){},confirm:()=>true,prompt:()=>null,ResizeObserver:class{constructor(fn){this.fn=fn}observe(){this.fn()}disconnect(){}},MutationObserver:class{observe(){}},location:{reload(){}},matchMedia:()=>({matches:false,addEventListener(){}}),addEventListener(){},scrollTo(){}};
 sandbox.window=sandbox;
 const env=vm.createContext(sandbox);
-for(const f of ['js/lifestyle.js','js/kintsugi.js','js/practice.js','js/python.js','js/curriculum.js','js/notes.js','js/tests.js','js/app.js','js/chatgpt-sync.js'])vm.runInContext(read(f),env,{filename:f});
+for(const f of ['js/lifestyle.js','js/kintsugi.js','js/practice.js','js/python.js','js/curriculum.js','js/notes.js','js/tests.js','js/writer.js','js/app.js','js/chatgpt-sync.js'])vm.runInContext(read(f),env,{filename:f});
 function run(s){return vm.runInContext(s,env)}
 const state=run('window.nnpApp.getState()');
 assert.equal(state.projects.length,4);
@@ -51,8 +51,18 @@ assert(find('#content').innerHTML.includes('Python Operators</strong><small>Lock
 assert.equal(run("topicTests.questions(get('career').tasks[0]).length"),10);
 assert.equal(run("topicTests.eligible(get('career'),get('career').tasks[1])"),false);
 assert.equal(career.tasks.filter(t=>t.done).length,0);
+assert.equal(typeof sandbox.writerStudio,'function');
+let studio;
+sandbox.writerStudio=(root,project,draft,save,overview)=>{studio={draft,save,overview}};
 run("open('writer')");
-assert(find('#content').innerHTML.includes('Writer')||find('#content').innerHTML.includes('story'));
+assert.equal(studio.draft.title,'My Project');
+assert.equal(run("get('writer').stories.length"),0);
+studio.draft.body='INT. STUDIO';
+studio.save();
+run("open('writer')");
+assert.equal(studio.draft.body,'INT. STUDIO');
+studio.overview();
+assert(find('#content').innerHTML.includes('Open editor'));
 run("open('shashi-2')");
 assert(find('#content').innerHTML.includes('Day 01'));
 run("navigate('home')");

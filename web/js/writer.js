@@ -1,0 +1,171 @@
+window.writerStudio=function(root,project,draft,saveDraft,overview){
+ const tabs=['Script','Title Page','Beat Sheet','Storyboard','Catalog','Cast & Crew','Budget','Schedule','Files & Media','Breakdown','Shot List','Comments'];
+ const formats={h2:'Scene Heading',div:'Action',h3:'Character',h4:'Dialogue',h5:'Parenthetical',h6:'Transition'};
+ const options=Object.entries(formats).map(([tag,label])=>`<option value="${tag}">${label}</option>`).join('');
+ root.innerHTML=`<div class="studio">
+ <div class="ws-side">
+ <button data-action="home" class="ws-home">⌂ &nbsp; WRITER</button>
+ <div class="ws-project"><span>✎</span><div><input aria-label="Project title" data-title placeholder="Untitled"><input aria-label="Genre" data-genre placeholder="Genre"></div></div>
+ <select aria-label="Switch story" data-stories></select>
+ <button data-action="newStory" class="ws-new">＋ New story</button>
+ ${tabs.map((t,i)=>`<button data-pane="${i}">${t}</button>`).join('')}
+ <button data-overview>Project overview ↗</button>
+ </div>
+ <div class="ws-main">
+ <div class="ws-bar"><button data-menu aria-label="Toggle project sidebar">☰</button><strong></strong>
+ <button data-file>File</button><button data-edit>Edit</button><button data-view>View</button><button data-help>Help</button>
+ <button class="ws-share">Share</button></div>
+ <div class="ws-format"><select aria-label="Screenplay format">${options}</select>
+ <button data-cmd="bold" aria-label="Bold"><b>B</b></button><button data-cmd="italic" aria-label="Italic"><i>I</i></button><button data-cmd="underline" aria-label="Underline"><u>U</u></button>
+ <button data-pane="11" aria-label="Comments">☵</button>
+ <select aria-label="Zoom" data-zoom>${[65,75,90,100,110,125,150].map(n=>`<option ${n===100?'selected':''}>${n}%</option>`).join('')}</select>
+ <button data-cmd="undo" aria-label="Undo">↶</button><button data-cmd="redo" aria-label="Redo">↷</button></div>
+ <div class="ws-desk"><div class="ws-paper">
+ <div class="ws-script" role="textbox" aria-label="Screenplay" aria-multiline="true" contenteditable="true"></div>
+ <div class="ws-cover" hidden>${['title','author','based on','copyright','contact info'].map(k=>`<input data-cover="${k}" aria-label="${k}" placeholder="${k.toUpperCase()}">`).join('')}</div>
+ <div class="ws-plan" hidden><h2></h2><textarea aria-label="Planning notes"></textarea></div>
+ </div></div>
+ <div class="ws-tools"><button data-tools>TOOLS</button><button data-pane="2">◫ &nbsp; Beats</button><button data-pane="9">✧ &nbsp; Breakdown</button><button data-pane="10">▣ &nbsp; Shot List</button></div>
+ <div class="ws-foot"><button data-pane="0">Script</button><span></span><button data-print>Print / PDF</button></div>
+ <dialog><button data-close>× Close</button><div></div></dialog>
+ </div></div>`;
+ const find=q=>root.querySelector(q),all=q=>root.querySelectorAll(q);
+ const ui=find('.studio'),editor=find('.ws-script'),format=find('.ws-format select'),plan=find('.ws-plan'),notes=find('.ws-plan textarea'),cover=find('.ws-cover'),desk=find('.ws-desk');
+ const title=find('[data-title]'),stories=find('[data-stories]'),dialog=find('dialog');
+ let pane=0;
+ for(const s of project.stories.includes(draft)?project.stories:[draft,...project.stories]){
+  stories.add(new Option(s.title||'Untitled',s.id,false,s===draft))
+ }
+ stories.onchange=()=>story(stories.value);
+ find('[data-overview]').onclick=overview;
+ function updateTitle(value){
+  title.value=find('[data-cover="title"]').value=value;
+  stories.selectedOptions[0].textContent=value||'Untitled';
+  find('.ws-bar strong').textContent=tabs[pane]+' · '+(value||'Untitled')
+ }
+ updateTitle(draft.title);
+ title.oninput=()=>{draft.title=title.value;updateTitle(draft.title);saveDraft()};
+ find('[data-genre]').value=draft.genre||'';
+ find('[data-genre]').oninput=e=>{draft.genre=e.target.value;saveDraft()};
+ for(const input of all('[data-cover]')){
+  const key=input.dataset.cover;
+  if(key!=='title')input.value=draft.cover?.[key]||'';
+  input.oninput=()=>{
+   if(key==='title'){draft.title=input.value;updateTitle(input.value)}
+   else (draft.cover??={})[key]=input.value;
+   saveDraft()
+  }
+ }
+ // Rebuild only supported elements. Never insert stored markup or attributes directly.
+ function clean(source){
+  const dest=document.createElement('div');
+  for(const node of source.childNodes){
+   if(node.nodeType===3){dest.append(node.data);continue}
+   if(node.nodeType!==1)continue;
+   const tag=node.localName;
+   if(!Object.hasOwn(formats,tag)&&!['p','b','i','u','br','strong','em'].includes(tag)){
+    dest.append(node.textContent);continue
+   }
+   const el=document.createElement(tag);
+   el.append(...clean(node).childNodes);dest.append(el)
+  }
+  return dest
+ }
+ if(draft.screenplay&&draft.body===draft.screenplay.text){
+  const template=document.createElement('template');
+  template.innerHTML=draft.screenplay.html;
+  editor.append(...clean(template.content).childNodes)
+ }else{
+  for(const line of (draft.body||'').split('\n')){
+   const block=document.createElement(!draft.body||/^(INT|EXT)\./i.test(line)?'h2':'div');
+   block.append(line||document.createElement('br'));editor.append(block)
+  }
+ }
+ function stats(){
+  const words=(draft.body.match(/\S+/g)||[]).length;
+  const scenes=[...editor.querySelectorAll('h2')].filter(h=>h.textContent.trim()).length;
+  find('.ws-foot span').textContent=words+(words===1?' word':' words')+' · '+scenes+(scenes===1?' scene':' scenes')+' · Autosave on'
+ }
+ function store(){
+  draft.body=editor.innerText.replace(/\n+$/,'');
+  draft.screenplay={text:draft.body,html:clean(editor).innerHTML};
+  stats();saveDraft()
+ }
+ editor.oninput=store;
+ editor.onpaste=e=>{e.preventDefault();document.execCommand('insertText',false,e.clipboardData.getData('text/plain'))};
+ editor.ondrop=e=>e.preventDefault();
+ function block(){
+  const node=getSelection().anchorNode;
+  const el=node?.nodeType===1?node:node?.parentElement;
+  return editor.contains(el)&&el!==editor?el.closest('div,h2,h3,h4,h5,h6,p'):null
+ }
+ function reflect(){
+  const tag=block()?.localName;
+  format.value=Object.hasOwn(formats,tag)?tag:'div'
+ }
+ editor.onkeyup=editor.onmouseup=editor.onfocus=reflect;
+ function command(cmd,arg){
+  editor.focus();document.execCommand(cmd,false,arg);reflect();store()
+ }
+ format.onchange=()=>command('formatBlock',format.value);
+ for(const btn of all('[data-cmd]')){
+  btn.onmousedown=e=>e.preventDefault();
+  btn.onclick=()=>command(btn.dataset.cmd)
+ }
+ editor.onkeydown=e=>{
+  if(e.isComposing||e.shiftKey||e.key!=='Enter')return;
+  const tag=block()?.localName;
+  if(!tag)return;
+  e.preventDefault();
+  document.execCommand('insertParagraph');
+  command('formatBlock',['h3','h5'].includes(tag)?'h4':'div')
+ };
+ function show(i){
+  if(i===0)format.value=editor.firstElementChild?.localName==='h2'?'h2':'div';
+  pane=i;editor.hidden=i!==0;cover.hidden=i!==1;plan.hidden=i<2;
+  find('.ws-format').hidden=i!==0;
+  find('.ws-tools').hidden=i!==0;
+  for(const b of all('[data-pane]'))b.classList.toggle('chosen',+b.dataset.pane===i);
+  ui.classList.remove('expanded');
+  updateTitle(draft.title);
+  if(i>=2){
+   plan.querySelector('h2').textContent=tabs[i];
+   notes.value=i===5?draft.characters.join('\n'):draft.planning?.[tabs[i]]||'';
+   notes.placeholder=i===5?'Add one character or crew member per line…':'Write your '+tabs[i].toLowerCase()+' notes here…'
+  }
+  desk.scrollTop=0;stats()
+ }
+ notes.oninput=()=>{
+  if(pane===5)draft.characters=notes.value.split('\n');
+  else (draft.planning??={})[tabs[pane]]=notes.value;
+  saveDraft()
+ };
+ for(const b of all('[data-pane]'))b.onclick=()=>show(+b.dataset.pane);
+ find('[data-zoom]').onchange=e=>find('.ws-paper').style.zoom=parseInt(e.target.value)/100;
+ find('[data-menu]').onclick=()=>{ui.classList.remove('focus-mode');ui.classList.toggle(matchMedia('(max-width:800px)').matches?'expanded':'collapsed')};
+ find('[data-tools]').onclick=()=>find('.ws-tools').classList.toggle('fold');
+ find('[data-view]').onclick=()=>ui.classList.toggle('focus-mode');
+ find('[data-print]').onclick=()=>window.print();
+ function menu(text,actions=[]){
+  const body=dialog.querySelector('div');body.replaceChildren(text);
+  for(const [label,fn] of actions){
+   const b=document.createElement('button');b.textContent=label;
+   b.onclick=()=>{dialog.close();fn()};body.append(b)
+  }
+  dialog.showModal()
+ }
+ find('[data-close]').onclick=()=>dialog.close();
+ function download(){
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([draft.body],{type:'text/plain'}));
+  a.download=(draft.title||'Script')+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+ }
+ find('[data-file]').onclick=()=>menu('File',[['Title page',()=>show(1)],['Download script (.txt)',download],['Print current view',()=>window.print()],['Project overview',overview]]);
+ find('[data-edit]').onclick=()=>menu('Project details',[['Rename project',()=>{ui.classList.remove('collapsed','focus-mode');ui.classList.add('expanded');title.select()}],['Cast & Crew',()=>show(5)],['Comments',()=>show(11)]]);
+ find('[data-help]').onclick=()=>menu('Select a line and choose its screenplay format. Enter after a character starts dialogue. Use Shift + Enter for a line break. View toggles focus mode. Use the sidebar for planning notes and project settings.');
+ find('.ws-share').onclick=async()=>{
+  if(!navigator.share)return menu('Share a copy',[['Download script',download]]);
+  try{await navigator.share({title:draft.title,text:draft.body})}catch(e){if(e.name!=='AbortError')menu('Sharing unavailable',[['Download script',download]])}
+ };
+ show(0)
+};
