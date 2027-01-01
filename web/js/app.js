@@ -672,6 +672,7 @@ window.nnpApp={
   return section&&JSON.stringify(section)
  },
  resumeRemote(uid,location){
+  if($('.writing-full'))return false;
   if(workspaceLocked||reloading||sectionKey!=='workspace-section:user:'+uid)return false;
   if($('dialog[open], #profileForm, #quizBody form:not([data-graded])')||$('#taskText')?.value||$('#focusText')?.value||$('#testReply')?.value)return false;
   if(location.story&&!get(location.page)?.stories?.some(s=>s.id===location.story))return false;

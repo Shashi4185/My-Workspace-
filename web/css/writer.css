@@ -159,3 +159,30 @@ body:has(.studio) :is(.app,main,#content,#content .studio,.ws-main,.ws-desk,.ws-
  .simple-writer .ws-script{font:12pt/1 'Courier Prime','Courier New',monospace}
  .simple-writer .ws-script :is(h2,h3){break-after:avoid;padding-top:1em}
 }
+
+.write-heading .write-fullscreen{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;font-size:14px;white-space:nowrap}
+@media screen{
+ body:has(.writing-full){overflow:hidden}
+ body:has(.writing-full) :is(#sidebar,main>header,.write-top,.write-bottom,.write-card:not(.writing-full),#newRelease){display:none!important}
+ .simple-writer .write-card.writing-full{
+  position:fixed;inset:0;z-index:1500;width:100%;height:100%;height:100dvh;
+  margin:0;border:none;border-radius:0;background:var(--bg);color:var(--text);
+  padding:calc(14px + env(safe-area-inset-top)) max(16px,calc((100vw - 860px)/2)) calc(14px + env(safe-area-inset-bottom));
+  gap:12px;overflow:auto
+ }
+ .writing-full :is(.write-heading span,.write-heading small,p,details,[data-guidance]){display:none}
+ .writing-full .write-heading{justify-content:space-between}
+ .writing-full .write-heading :is(h2,label){font-size:18px}
+ .writing-full .write-format select{font-size:16px;padding:6px 10px}
+ .writing-full :is([data-story-slot],[data-script-slot]){min-height:0;position:relative}
+ .simple-writer .writing-full :is(#story-treatment,.ws-script){
+  position:absolute;inset:0;height:100%;min-height:0;padding:16px 4px 20vh;border:0;
+  box-shadow:none!important;outline:none;border-radius:0;overscroll-behavior:contain;
+  scroll-padding-bottom:15vh
+ }
+}
+@media(max-width:500px){
+ .write-heading{gap:8px}
+ .write-heading .write-fullscreen{margin-left:auto;padding:7px 9px}
+ .write-heading small{display:none}
+}

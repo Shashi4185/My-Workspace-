@@ -191,6 +191,52 @@ window.writerStudio=function(root,project,draft,saveDraft,overview,resumePane,ad
   find('[data-story-slot]').append(prose);
   find('[data-script-slot]').append(editor);
   find('.write-format').prepend(format);
+  for(const box of [prose,editor]){
+   const card=box.closest('.write-card'),toggle=document.createElement('button');
+   const name=box===prose?'Story':'Screenplay';
+   let pageY=0,native=false;
+   toggle.type='button';
+   toggle.className='write-fullscreen secondary';
+   card.querySelector('.write-heading').append(toggle);
+   function display(active){
+    card.classList.toggle('writing-full',active);
+    toggle.textContent=active?'↙ Exit fullscreen':'⛶ Fullscreen';
+    toggle.setAttribute('aria-label',(active?'Exit fullscreen for ':'Fullscreen for ')+name);
+    toggle.setAttribute('aria-pressed',String(active))
+   }
+   function finish(){
+    if(!card.classList.contains('writing-full'))return;
+    native=false;
+    display(false);
+    box.focus({preventScroll:true});
+    window.scrollTo(0,pageY)
+   }
+   function exit(){
+    if(document.fullscreenElement===card)document.exitFullscreen().catch(finish);
+    else finish()
+   }
+   display(false);
+   toggle.onmousedown=e=>e.preventDefault();
+   toggle.onclick=async()=>{
+    if(card.classList.contains('writing-full')){exit();return}
+    pageY=window.scrollY;
+    display(true);
+    box.focus({preventScroll:true});
+    if(document.fullscreenEnabled&&card.requestFullscreen){
+     try{await card.requestFullscreen();native=document.fullscreenElement===card}
+     catch{/* Keep the viewport-filling editor on browsers without fullscreen access. */}
+    }
+   };
+   card.addEventListener('fullscreenchange',()=>{
+    if(document.fullscreenElement===card)native=true;
+    else if(native)finish()
+   });
+   card.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&card.classList.contains('writing-full')){
+     e.preventDefault();exit()
+    }
+   })
+  }
   prose.placeholder='Start with your main character. What do they want? What stands in their way?';
   prose.setAttribute('aria-label','Story');
   prose.oninput=()=>{draft.treatment=prose.value;stats();saveDraft()};

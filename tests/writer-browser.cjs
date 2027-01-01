@@ -22,13 +22,32 @@ const fs=require('fs'),path=require('path'),assert=require('assert');
     [story,script].every(el=>getComputedStyle(el).fontFamily.includes('Courier Prime')&&getComputedStyle(el).fontSize==='16px')
   });
   assert(layout,'Stacked Courier Prime editors at '+width);
+  for(const name of ['Story','Screenplay']){
+   await p.getByRole('button',{name:'Fullscreen for '+name,exact:true}).click();
+   await p.waitForSelector('.writing-full');
+   assert(await p.evaluate(()=>document.querySelector('.writing-full').offsetHeight===innerHeight));
+   assert.equal(await p.locator('.write-card:visible').count(),1);
+   assert.equal(await p.locator('.writing-full :is(textarea,.ws-script)').evaluate(el=>el===document.activeElement),true);
+   await p.click('.writing-full button.write-fullscreen');
+   await p.waitForSelector('.writing-full',{state:'detached'});
+  }
  }
+ await p.getByRole('button',{name:'Fullscreen for Story',exact:true}).click();
  await p.fill('#story-treatment','Maya waits for a friend.');
+ await p.click('.writing-full button.write-fullscreen');
+ await p.waitForSelector('.writing-full',{state:'detached'});
+ assert.equal(await p.inputValue('#story-treatment'),'Maya waits for a friend.');
  await p.locator('.ws-script').click();await p.keyboard.type('INT. CAFE');
  await p.keyboard.press('Enter');await p.keyboard.type('Maya waits.');
  await p.keyboard.press('Enter');await p.selectOption('[aria-label="Screenplay format"]','h3');
  await p.keyboard.type('MAYA');await p.keyboard.press('Enter');await p.keyboard.type('Hello.');
  assert.equal(await p.innerText('.ws-script h4'),'Hello.');
+ await p.evaluate(()=>Object.defineProperty(document,'fullscreenEnabled',{value:false,configurable:true}));
+ await p.getByRole('button',{name:'Fullscreen for Screenplay',exact:true}).click();
+ await p.keyboard.type(' Again.');
+ await p.keyboard.press('Escape');
+ assert.equal(await p.locator('.writing-full').count(),0);
+ assert.equal(await p.innerText('.ws-script h4'),'Hello. Again.');
  await p.click('[data-advanced]');
  const go=i=>p.click('.ws-side [data-pane="'+i+'"]');
  async function add(i,name,values={}){
@@ -65,7 +84,7 @@ const fs=require('fs'),path=require('path'),assert=require('assert');
  await add(11,'Cut here',{scene:1});
  await p.click('.ws-home');await p.evaluate(()=>open('writer'));
  assert.equal(await p.inputValue('#story-treatment'),treatment);
- assert.equal(await p.innerText('.ws-script h4'),'Hello.');
+ assert.equal(await p.innerText('.ws-script h4'),'Hello. Again.');
  await p.click('[data-advanced]');
  await go(7);assert.match(await p.innerText('.prod-call'),/Sam/);
  assert.match(await p.innerText('.prod-results'),/INT. CAFE/);
