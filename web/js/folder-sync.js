@@ -192,5 +192,5 @@ window.practiceFolder=(()=>{
  window.addEventListener('focus',()=>scan(session));
  window.addEventListener('online',()=>scan(session));
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)scan(session)});
- return {connect,bind,reconcile,collect,writeBack}
+ return {connect,bind,reconcile,collect,writeBack,refresh:()=>scan(session)}
 })();

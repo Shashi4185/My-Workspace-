@@ -363,7 +363,7 @@ if(p.kind==='writer'&&!overview){
 if(p.kind==='lifestyle'){window.nnpLifestyle.render(p,$('#content'),save,{reset:true});return;}
 $('#content').innerHTML=`<div class="actions">${button('← Home','home')}${button('Catch me up','catch:'+id)}${button('End session','end')}</div>${learningLaunch(p)}${streakPanel(p)}<section class="section two"><div class="card"><h3>${p.roadmap?'Roadmap progress':'Progress'}</h3><div class="stat">${pct(p)}%</div><div class="progress"><div style="width:${pct(p)}%"></div></div></div><div class="card"><h3>Next step</h3><input id="next" ${topicTests.next(p)?'readonly':''} value="${escapeHTML((p.roadmap?topicTests.step(p):p.next))}" ></div></section>${p.id==='career'?'<section class="section card"><h2>ChatGPT sync</h2><p id="chatgptSyncStatus" class="muted">Loading connection…</p><div id="chatgptSyncActions" class="actions"></div></section>':''}${pythonPractice.section(p)}${topicTests.accuracy(p)}${roadmapDetails(p)}${topicTests.panel(p)}<section class="section card"><h2>Tasks</h2>${topicTests.tasks(p)}<form id="addTask"  class="actions"><input id="taskText" placeholder="Add a task" required><button class="primary">Add</button></form></section><section class="section card"><h2>Overview notes</h2><textarea id="notes" placeholder="Important things to remember...">${escapeHTML(p.notes)}</textarea><p class="hint">Saved on this device; cloud sync runs when connected.</p></section>${p.kind==='writer'?`<section class="section card"><h2>Stories</h2>${(p.stories||[]).map(s=>`<div class="storyline"><strong>${escapeHTML(s.title)}</strong>${button('Open editor','story:'+s.id)}</div>`).join('')}${button('＋ New story','newStory')}</section>`:''}<section class="section card"><h2>Activity history</h2>${p.history.map(h=>`<p class="small">${escapeHTML(h)}</p>`).join('')||'<p class="muted">No saved sessions yet.</p>'}</section>`;
 pythonPractice.bind(p);topicTests.bind(p);$('#next').oninput=e=>{p.next=e.target.value;save()};$('#notes').oninput=e=>{p.notes=e.target.value;save()};$('#addTask').onsubmit=e=>{e.preventDefault();p.tasks.push({id:uid(),text:$('#taskText').value,done:false,...(p.roadmap?{pythonTask:!topicTests.finished(p)}:{})});save();open(id)};document.querySelectorAll('[data-task]').forEach(e=>e.onchange=()=>{if(e.disabled)return;p.tasks.find(t=>t.id===e.dataset.task).done=e.checked;if(e.checked)logStreak(p);if(p.roadmap)p.next=topicTests.step(p);save();open(id)});window.nnpChatGPT?.render()}
-function catchup(id){const p=get(id);if(p?.kind==='lifestyle'){open(id);return;}current='catch';header('Catch me up','Restart after any break');$('#content').innerHTML=`<section class="section card"><h2>${escapeHTML(p.name)}</h2><p>Last opened: ${p.last?new Date(p.last).toLocaleString():'Never'}</p><p><strong>Next:</strong> ${escapeHTML(p.next)}</p><h3>Overview notes</h3><p style="white-space:pre-wrap">${escapeHTML(p.notes)}</p>${p.roadmap?`<h3>ChatGPT learning checkpoint</h3><p>${escapeHTML(p.roadmap.practiceNote)}</p>`:""}<h3>Completed</h3>${p.tasks.filter(t=>t.done).map(t=>`<p>✓ ${escapeHTML(t.text)}</p>`).join('')||'<p>None yet</p>'}<h3>Remaining</h3>${p.tasks.filter(t=>!t.done).map(t=>`<p>○ ${escapeHTML(t.text)}</p>`).join('')||'<p>None yet</p>'}<h3>Previous sessions</h3>${p.history.map(h=>`<p>${escapeHTML(h)}</p>`).join('')||'<p>None yet</p>'}${button('Resume','open:'+id)}</section>`}
+function catchup(id){const p=get(id);if(p?.kind==='lifestyle'){open(id);return;}current='catch';catchProject=id;header('Catch me up','Restart after any break');$('#content').innerHTML=`<section class="section card"><h2>${escapeHTML(p.name)}</h2><p>Last opened: ${p.last?new Date(p.last).toLocaleString():'Never'}</p><p><strong>Next:</strong> ${escapeHTML(p.next)}</p><h3>Overview notes</h3><p style="white-space:pre-wrap">${escapeHTML(p.notes)}</p>${p.roadmap?`<h3>ChatGPT learning checkpoint</h3><p>${escapeHTML(p.roadmap.practiceNote)}</p>`:""}<h3>Completed</h3>${p.tasks.filter(t=>t.done).map(t=>`<p>✓ ${escapeHTML(t.text)}</p>`).join('')||'<p>None yet</p>'}<h3>Remaining</h3>${p.tasks.filter(t=>!t.done).map(t=>`<p>○ ${escapeHTML(t.text)}</p>`).join('')||'<p>None yet</p>'}<h3>Previous sessions</h3>${p.history.map(h=>`<p>${escapeHTML(h)}</p>`).join('')||'<p>None yet</p>'}${button('Resume','open:'+id)}</section>`}
 function avatarMarkup(){
   const photo=String(db.profile.photo||'');
   if(/^data:image\/(?:png|jpe?g|webp|gif|avif);base64,[A-Za-z0-9+/=]+$/i.test(photo))return `<img src="${photo}" alt="Profile photo">`;
@@ -516,7 +516,64 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape' && $('#sidebar').cla
 mobileMenu.addEventListener('change',()=>setMenu(false));
 $('#brandPhotoButton').onclick=()=>{if(!workspaceLocked)$('#brandPhotoFile').click()};
 $('#brandPhotoFile').onchange=async e=>{const file=e.target.files?.[0];e.target.value='';if(file)await setBrandPhoto(file)};
-$('#brandTitle').onclick=async()=>{if(workspaceLocked)return;const button=$('#brandTitle');button.disabled=true;try{if(window.nnpSync?.isReady())await Promise.race([window.nnpSync.flushNow(),new Promise(resolve=>setTimeout(resolve,1600))]);}catch{}finally{window.location.reload()}};
+let catchProject=null,refreshUntil=0,reloading=false;
+async function flushWorkspace(){
+ try{
+  if(window.nnpSync?.isReady())await Promise.race([window.nnpSync.flushNow(),new Promise(resolve=>setTimeout(resolve,1600))])
+ }catch{}
+}
+async function reloadWorkspace(){
+ if(reloading)return;
+ reloading=true;
+ await flushWorkspace();
+ window.location.reload()
+}
+document.addEventListener('keydown',event=>{
+ if(event.repeat||event.isComposing)return;
+ if(event.key?.toLowerCase()!=='r'||!event.ctrlKey||event.altKey){
+  refreshUntil=0;return
+ }
+ event.preventDefault();
+ if(event.shiftKey){
+  refreshUntil=0;reloadWorkspace();return
+ }
+ if(Date.now()<refreshUntil){
+  refreshUntil=0;$('#brandTitle').click()
+ }else refreshUntil=Date.now()+1000
+},true);
+window.addEventListener('blur',()=>{refreshUntil=0});
+function refreshCurrentView(){
+ const content=$('#content'),project=get(current);
+ const x=window.scrollX,y=window.scrollY;
+ const expanded=[...content.querySelectorAll('details')].map(d=>[d.id,d.open]);
+ const draft=$('#taskText')?.value;
+ const focus=$('#focusText')?.value,selection=$('#focusProject')?.value;
+ // Keep live editor and assessment elements mounted, including their in-memory state.
+ if($('#profileForm')||$('.studio')||$('dialog[open]')||$('#practicePad')?.open||$('#filesPad')?.open||$('#quizBody form')||$('#testReply')?.value){
+  refreshAvatar();
+  if(project)refreshStreakPanel(project);
+  if(current==='career'){practiceCloud.retry();window.practiceFolder?.refresh();window.nnpChatGPT?.render()}
+ }else if(current==='catch')catchup(catchProject);
+ else if(project?.kind==='lifestyle')window.nnpLifestyle.render(project,content,save);
+ else if(project)open(current,true,project.kind==='writer');
+ else navigate(current);
+ content.querySelectorAll('details').forEach((d,i)=>{
+  const previous=d.id?expanded.find(([id])=>id===d.id):expanded[i];
+  if(previous&&previous[0]===d.id)d.open=previous[1]
+ });
+ if(draft&&$('#taskText'))$('#taskText').value=draft;
+ if(focus&&$('#focusText'))$('#focusText').value=focus;
+ if(selection&&$('#focusProject'))$('#focusProject').value=selection;
+ window.scrollTo(x,y)
+}
+$('#brandTitle').onclick=async()=>{
+ if(workspaceLocked)return;
+
+ const button=$('#brandTitle');
+ setMenu(false);button.disabled=true;
+ try{refreshCurrentView();await flushWorkspace()}
+ finally{button.disabled=false}
+};
 upgradeCourse(db);
 if(workspaceLocked)lockWorkspace();else home();
 function learningViewIdle(){
