@@ -15,7 +15,8 @@ const $=s=>document.querySelector(s),escapeHTML=s=>String(s??'').replace(/[&<>"'
 let current='home',currentStory=null;
 let workspaceLocked=false;try{workspaceLocked=sessionStorage.getItem('nnp-locked')==='yes'}catch(e){}
 function header(a,b){
-  $('#pageTitle').textContent=a;$('#pageSubtitle').textContent=b;
+  rememberSection(current==='catch'?{project:catchProject}:{});
+  $('#refreshTitle').textContent=a;$('#refreshTitle').disabled=workspaceLocked;$('#pageSubtitle').textContent=b;
   document.body.dataset.view=current;
   refreshAvatar();
   const active=['home','profile','today','activity'].includes(current)?current:current==='locked'?'':'projects';
@@ -358,9 +359,9 @@ function learningLaunch(p){
 function open(id,refreshOnly=false,overview=false){const p=get(id);if(!p)return;current=id;if(!refreshOnly){db.last=id;p.last=new Date().toISOString();save()}header(p.icon+' '+p.name,'Your project workspace');
 if(p.kind==='writer'&&!overview){
  p.stories??=[];
- story(p.lastStory||p.stories[0]?.id);return
+ story(restoring?.story||p.lastStory||p.stories[0]?.id);return
 }
-if(p.kind==='lifestyle'){window.nnpLifestyle.render(p,$('#content'),save,{reset:true});return;}
+if(p.kind==='lifestyle'){window.nnpLifestyle.render(p,$('#content'),save,{reset:true,resume:restoring});return;}
 $('#content').innerHTML=`<div class="actions">${button('← Home','home')}${button('Catch me up','catch:'+id)}${button('End session','end')}</div>${learningLaunch(p)}${streakPanel(p)}<section class="section two"><div class="card"><h3>${p.roadmap?'Roadmap progress':'Progress'}</h3><div class="stat">${pct(p)}%</div><div class="progress"><div style="width:${pct(p)}%"></div></div></div><div class="card"><h3>Next step</h3><input id="next" ${topicTests.next(p)?'readonly':''} value="${escapeHTML((p.roadmap?topicTests.step(p):p.next))}" ></div></section>${p.id==='career'?'<section class="section card"><h2>ChatGPT sync</h2><p id="chatgptSyncStatus" class="muted">Loading connection…</p><div id="chatgptSyncActions" class="actions"></div></section>':''}${pythonPractice.section(p)}${topicTests.accuracy(p)}${roadmapDetails(p)}${topicTests.panel(p)}<section class="section card"><h2>Tasks</h2>${topicTests.tasks(p)}<form id="addTask"  class="actions"><input id="taskText" placeholder="Add a task" required><button class="primary">Add</button></form></section><section class="section card"><h2>Overview notes</h2><textarea id="notes" placeholder="Important things to remember...">${escapeHTML(p.notes)}</textarea><p class="hint">Saved on this device; cloud sync runs when connected.</p></section>${p.kind==='writer'?`<section class="section card"><h2>Stories</h2>${(p.stories||[]).map(s=>`<div class="storyline"><strong>${escapeHTML(s.title)}</strong>${button('Open editor','story:'+s.id)}</div>`).join('')}${button('＋ New story','newStory')}</section>`:''}<section class="section card"><h2>Activity history</h2>${p.history.map(h=>`<p class="small">${escapeHTML(h)}</p>`).join('')||'<p class="muted">No saved sessions yet.</p>'}</section>`;
 pythonPractice.bind(p);topicTests.bind(p);$('#next').oninput=e=>{p.next=e.target.value;save()};$('#notes').oninput=e=>{p.notes=e.target.value;save()};$('#addTask').onsubmit=e=>{e.preventDefault();p.tasks.push({id:uid(),text:$('#taskText').value,done:false,...(p.roadmap?{pythonTask:!topicTests.finished(p)}:{})});save();open(id)};document.querySelectorAll('[data-task]').forEach(e=>e.onchange=()=>{if(e.disabled)return;p.tasks.find(t=>t.id===e.dataset.task).done=e.checked;if(e.checked)logStreak(p);if(p.roadmap)p.next=topicTests.step(p);save();open(id)});window.nnpChatGPT?.render()}
 function catchup(id){const p=get(id);if(p?.kind==='lifestyle'){open(id);return;}current='catch';catchProject=id;header('Catch me up','Restart after any break');$('#content').innerHTML=`<section class="section card"><h2>${escapeHTML(p.name)}</h2><p>Last opened: ${p.last?new Date(p.last).toLocaleString():'Never'}</p><p><strong>Next:</strong> ${escapeHTML(p.next)}</p><h3>Overview notes</h3><p style="white-space:pre-wrap">${escapeHTML(p.notes)}</p>${p.roadmap?`<h3>ChatGPT learning checkpoint</h3><p>${escapeHTML(p.roadmap.practiceNote)}</p>`:""}<h3>Completed</h3>${p.tasks.filter(t=>t.done).map(t=>`<p>✓ ${escapeHTML(t.text)}</p>`).join('')||'<p>None yet</p>'}<h3>Remaining</h3>${p.tasks.filter(t=>!t.done).map(t=>`<p>○ ${escapeHTML(t.text)}</p>`).join('')||'<p>None yet</p>'}<h3>Previous sessions</h3>${p.history.map(h=>`<p>${escapeHTML(h)}</p>`).join('')||'<p>None yet</p>'}${button('Resume','open:'+id)}</section>`}
@@ -476,13 +477,13 @@ function story(id){
  const p=db.projects.find(project=>project.kind==='writer'&&project.stories?.some(s=>s.id===id))||get(current);
  const s=p.stories.find(item=>item.id===id)||p.stories[0]||{id:uid(),title:'My Project',genre:'Film & TV',characters:[],body:''};
  current=p.id;currentStory=s.id;
- if(p.stories.includes(s)&&p.lastStory!==s.id){p.lastStory=s.id;save()}
+ if(!restoring&&p.stories.includes(s)&&p.lastStory!==s.id){p.lastStory=s.id;save()}
  window.writerStudio($('#content'),p,s,()=>{
   if(!p.stories.includes(s))p.stories.push(s);
   p.lastStory=s.id;
   if(s.body.trim()||s.treatment?.trim())logStreak(p);
   save()
- },()=>open(p.id,true,true))
+ },()=>open(p.id,true,true),restoring?.pane)
 }
 document.addEventListener('click',e=>{const a=e.target.closest('[data-action]');if(!a)return;const [cmd,id]=a.dataset.action.split(':');if(workspaceLocked){if(cmd==='unlock')unlockWorkspace();return}if(cmd==='editProfile')editProfile();if(cmd==='brandPhoto'){if(db.profile.brandPhoto&&confirm('Reset to the default application icon? Choose Cancel to upload a new photo.')){delete db.profile.brandPhoto;save();refreshBrandPhoto();profile()}else $('#brandPhotoFile').click();}if(cmd==='importGenAi')importGenAi();if(cmd==='home')navigate('home');if(cmd==='today')navigate('today');if(cmd==='projects')navigate('projects');if(cmd==='open')open(id);if(cmd==='catch')catchup(id);if(cmd==='profile')profile();if(cmd==='create')promptForm('New project',[{label:'Project name'}],([name])=>{if(!name.trim())return;db.projects.push({id:uid(),name,icon:'🚀',kind:'general',tasks:[],notes:'',next:'Plan first task',history:[]});save();if(current==='projects')projects();else home()});if(cmd==='calendar')openStreakCalendar(get(id),a);if(cmd==='streak'){const p=get(id);if(p&&logStreak(p)){save();refreshStreakPanel(p)}}if(cmd==='end')promptForm('End session',[{label:'What did you complete today?'},{label:'What should you do next?',default:get(current).next}],([done,next])=>{const p=get(current);p.history.unshift(new Date().toLocaleString()+' — '+(done||'Session ended'));p.next=next;if(done.trim())logStreak(p);save();open(p.id)});if(cmd==='newStory')newStory();if(cmd==='story')story(id);if(cmd==='addCharacter'){const p=get(current),s=p.stories.find(s=>s.id===currentStory);const name=prompt('Character name');if(name?.trim()){s.characters.push(name.trim());save();story(s.id)}}if(cmd==='export'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db,null,2)],{type:'application/json'}));a.download='my-work-space-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}if(cmd==='import')$('#backup').click();if(cmd==='logout'){if(window.nnpSync?.isConnected()){window.nnpSync.signOut()}else if(confirm('Sign out of this local workspace? Your ChatGPT account stays signed in.'))lockWorkspace()}});
 const mobileMenu=window.matchMedia('(max-width:760px)');
@@ -506,7 +507,7 @@ function navigate(page){
   else home();
   window.scrollTo(0,0);
 }
-document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>navigate(b.dataset.nav));
+document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>current===b.dataset.nav?$('#brandTitle').click():navigate(b.dataset.nav));
 $('#profileShortcut').onclick=()=>navigate('profile');
 $('#syncShortcut').onclick=()=>{navigate('profile');$('#syncPanel')?.scrollIntoView({block:'center',behavior:'smooth'})};
 $('#menuBtn').onclick=()=>setMenu(!$('#sidebar').classList.contains('open'),true);
@@ -526,6 +527,7 @@ async function reloadWorkspace(){
  if(reloading)return;
  reloading=true;
  await flushWorkspace();
+ try{sessionStorage.setItem('workspace-start-home','1')}catch{}
  window.location.reload()
 }
 document.addEventListener('keydown',event=>{
@@ -551,6 +553,7 @@ function refreshCurrentView(){
  // Keep live editor and assessment elements mounted, including their in-memory state.
  if($('#profileForm')||$('.studio')||$('dialog[open]')||$('#practicePad')?.open||$('#filesPad')?.open||$('#quizBody form')||$('#testReply')?.value){
   refreshAvatar();
+  if($('.studio')&&!$('dialog[open]'))$('.studio').refreshPane?.();
   if(project)refreshStreakPanel(project);
   if(current==='career'){practiceCloud.retry();window.practiceFolder?.refresh();window.nnpChatGPT?.render()}
  }else if(current==='catch')catchup(catchProject);
@@ -566,6 +569,7 @@ function refreshCurrentView(){
  if(selection&&$('#focusProject'))$('#focusProject').value=selection;
  window.scrollTo(x,y)
 }
+$('#refreshTitle').onclick=()=>$('#brandTitle').click();
 $('#brandTitle').onclick=async()=>{
  if(workspaceLocked)return;
 
@@ -574,12 +578,71 @@ $('#brandTitle').onclick=async()=>{
  try{refreshCurrentView();await flushWorkspace()}
  finally{button.disabled=false}
 };
+// Navigation belongs to this browser and account, never to a synced project.
+let sectionKey='workspace-section:local',restoring=null,section=null,startHome=false;
+try{
+ startHome=sessionStorage.getItem('workspace-start-home')==='1';
+ sessionStorage.removeItem('workspace-start-home')
+}catch{}
+function rememberSection(extra={}){
+ if(workspaceLocked||restoring)return;
+ section={page:current,...extra};
+ persistSection()
+}
+function persistSection(){
+ if(!section||workspaceLocked||restoring||reloading)return;
+ try{localStorage.setItem(sectionKey,JSON.stringify(section))}catch{}
+}
+function captureSection(){
+ if(!section||workspaceLocked||restoring||section.page!==current)return;
+ section.y=window.scrollY;
+ if(current==='career'){
+  section.pads=['practicePad','filesPad'].filter(id=>document.getElementById(id)?.open);
+  section.phases=[...document.querySelectorAll('details.course-phase[open]')].map(d=>d.id)
+ }
+ if(section.story)section.desk=$('.ws-desk')?.scrollTop;
+ persistSection()
+}
+let scrollTimer;
+window.addEventListener('scroll',()=>{
+ clearTimeout(scrollTimer);scrollTimer=setTimeout(captureSection,200)
+},{passive:true});
+document.addEventListener('toggle',e=>{
+ if(current==='career'&&e.target.isConnected&&e.target.matches('#practicePad,#filesPad,.course-phase'))captureSection()
+},true);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)captureSection()});
+window.addEventListener('pagehide',captureSection);
+function resumeSection(){
+ let saved;
+ try{saved=JSON.parse(localStorage.getItem(sectionKey))}catch{}
+ if(startHome||!saved||typeof saved.page!=='string'){home();return}
+ restoring=saved;
+ try{
+  const project=get(saved.page);
+  if(project){
+   open(project.id,true,project.kind==='writer'&&!saved.story);
+   if(current==='career'){
+    for(const pad of ['practicePad','filesPad']){
+     const node=document.getElementById(pad);
+     if(node&&saved.pads?.includes(pad))node.open=true
+    }
+    if(Array.isArray(saved.phases))document.querySelectorAll('details.course-phase').forEach(d=>d.open=saved.phases.includes(d.id))
+   }
+  }else if(saved.page==='catch'&&get(saved.project))catchup(saved.project);
+  else navigate(saved.page);
+  if(Number.isFinite(saved.y))window.scrollTo(0,saved.y);
+  if(saved.desk&&$('.ws-desk'))$('.ws-desk').scrollTop=saved.desk
+ }catch{home()}
+ finally{restoring=null}
+ section=current===saved.page?saved:{page:current};
+ persistSection()
+}
 upgradeCourse(db);
-if(workspaceLocked)lockWorkspace();else home();
+if(workspaceLocked)lockWorkspace();else resumeSection();
 function learningViewIdle(){
  return current==='career'&&!document.querySelector('#practicePad')?.open&&!document.querySelector('#filesPad')?.open&&!document.querySelector('#quizBody form')&&!document.querySelector('#testReply')?.value&&!document.querySelector('#taskText')?.value&&!document.activeElement?.matches('input,textarea,select')&&!document.querySelector('dialog[open]');
 }
-window.nnpApp={getState:()=>structuredClone(db),getInitial:()=>structuredClone(initial),getLegacy:()=>{try{return JSON.parse(localStorage.getItem(KEY))||structuredClone(initial)}catch(e){return structuredClone(initial)}},setState(state,{goHome=false}={}){db=structuredClone(state);migrateProjectNames(db);upgradeCourse(db);window.nnpLifestyle.ensure(db);if(workspaceLocked)return;if(goHome||current==='home')home();else if(current==='career')open('career',true);else if(current==='projects')projects();else if(current==='today')todayPage();else if(current==='activity')activityPage();else if(current==='profile'&&!$('#profileForm'))profile();else home()},canRefresh:()=>!workspaceLocked&&(learningViewIdle()||['home','projects','activity'].includes(current)||(current==='today'&&!document.querySelector('#focusText')?.value&&!document.activeElement?.matches('#focusText,#focusProject'))||(current==='profile'&&!$('#profileForm'))),refreshProfile(){if(current==='profile'&&!$('#profileForm'))profile()}};
+window.nnpApp={getState:()=>structuredClone(db),getInitial:()=>structuredClone(initial),getLegacy:()=>{try{return JSON.parse(localStorage.getItem(KEY))||structuredClone(initial)}catch(e){return structuredClone(initial)}},setState(state,{goHome=false,resumeAccount}={}){db=structuredClone(state);migrateProjectNames(db);upgradeCourse(db);window.nnpLifestyle.ensure(db);if(resumeAccount!==undefined)sectionKey='workspace-section:'+(resumeAccount?'user:'+resumeAccount:'local');if(workspaceLocked)return;if(resumeAccount)return resumeSection();if(goHome||current==='home')home();else if(current==='career')open('career',true);else if(current==='projects')projects();else if(current==='today')todayPage();else if(current==='activity')activityPage();else if(current==='profile'&&!$('#profileForm'))profile();else home()},canRefresh:()=>!workspaceLocked&&(learningViewIdle()||['home','projects','activity'].includes(current)||(current==='today'&&!document.querySelector('#focusText')?.value&&!document.activeElement?.matches('#focusText,#focusProject'))||(current==='profile'&&!$('#profileForm'))),refreshProfile(){if(current==='profile'&&!$('#profileForm'))profile()}};
 
 
 // Appearance is saved separately from project data.

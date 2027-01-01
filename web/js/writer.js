@@ -1,4 +1,4 @@
-window.writerStudio=function(root,project,draft,saveDraft,overview){
+window.writerStudio=function(root,project,draft,saveDraft,overview,resumePane){
  const tabs=['Script','Title Page','Beat Sheet','Storyboard','Catalog','Cast & Crew','Budget','Schedule','Files & Media','Breakdown','Shot List','Comments'];
  const treatmentPane=tabs.push('Story Treatment')-1;
  const formats={h2:'Scene Heading',div:'Action',h3:'Character',h4:'Dialogue',h5:'Parenthetical',h6:'Transition'};
@@ -13,7 +13,7 @@ window.writerStudio=function(root,project,draft,saveDraft,overview){
  <button data-overview>Project overview ↗</button>
  </div>
  <div class="ws-main">
- <div class="ws-bar"><button data-menu aria-label="Toggle project sidebar">☰</button><strong></strong>
+ <div class="ws-bar"><button data-menu aria-label="Toggle project sidebar">☰</button><button data-refresh-pane title="Refresh this section"></button>
  <button data-file>File</button><button data-edit>Edit</button><button data-view>View</button><button data-help>Help</button>
  <button class="ws-share">Share</button></div>
  <div class="ws-format"><select aria-label="Screenplay format">${options}</select>
@@ -47,7 +47,7 @@ window.writerStudio=function(root,project,draft,saveDraft,overview){
  function updateTitle(value){
   title.value=find('[data-cover="title"]').value=value;
   stories.selectedOptions[0].textContent=value||'Untitled';
-  find('.ws-bar strong').textContent=tabs[pane]+' · '+(value||'Untitled')
+  find('[data-refresh-pane]').textContent=tabs[pane]+' · '+(value||'Untitled')
  }
  updateTitle(draft.title);
  title.oninput=()=>{draft.title=title.value;updateTitle(draft.title);saveDraft()};
@@ -99,7 +99,7 @@ window.writerStudio=function(root,project,draft,saveDraft,overview){
   find('.treatment-print').textContent=prose.value
  }
  prose.oninput=()=>{draft.treatment=prose.value;fit();stats();saveDraft()};
- new ResizeObserver(()=>{if(!treatment.hidden)fit()}).observe(treatment.querySelector('label'));
+ new ResizeObserver(()=>{if(treatment.isConnected&&!treatment.hidden)fit()}).observe(treatment.querySelector('label'));
  function stats(){
   const words=(text().match(/\S+/g)||[]).length;
   const scenes=[...editor.querySelectorAll('h2')].filter(h=>h.textContent.trim()).length;
@@ -149,6 +149,7 @@ window.writerStudio=function(root,project,draft,saveDraft,overview){
   command('formatBlock',['h3','h5'].includes(tag)?'h4':'div')
  };
  function show(i){
+  rememberSection({story:draft.id,pane:i});
   if(i===0)format.value=editor.firstElementChild?.localName==='h2'?'h2':'div';
   pane=i;editor.hidden=i!==0;cover.hidden=i!==1;treatment.hidden=i!==treatmentPane;plan.hidden=i<2||!treatment.hidden;
   find('.ws-format').hidden=i!==0;
@@ -191,5 +192,11 @@ window.writerStudio=function(root,project,draft,saveDraft,overview){
   if(!navigator.share)return menu('Share a copy',[[pane===treatmentPane?'Download treatment':'Download script',download]]);
   try{await navigator.share({title:draft.title,text:text()})}catch(e){if(e.name!=='AbortError')menu('Sharing unavailable',[['Download script',download]])}
  };
- show(0)
+ ui.refreshPane=()=>{
+  const y=desk.scrollTop;
+  show(pane);
+  desk.scrollTop=y
+ };
+ find('[data-refresh-pane]').onclick=()=>document.getElementById('brandTitle').click();
+ show(Number.isInteger(resumePane)&&tabs[resumePane]?resumePane:0)
 };

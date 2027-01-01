@@ -452,3 +452,7 @@ button.primary{border-radius:16px;min-height:44px}
 #newRelease{display:block;margin:12px auto}
 #releaseStatus{font-size:0.875rem;color:var(--muted);overflow-wrap:anywhere}
 #sidebar{overflow-y:auto}
+
+#pageTitle #refreshTitle{all:unset;cursor:pointer;overflow-wrap:anywhere}
+#pageTitle #refreshTitle:is(:hover,:focus-visible){text-decoration:underline;text-underline-offset:.16em}
+#pageTitle #refreshTitle:disabled{cursor:default}

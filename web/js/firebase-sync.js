@@ -74,8 +74,8 @@ async function readCloud(){
  }
  throw new Error('Cloud changed during sync. Try again.');
 }
-function adopt(remote,goHome=false){
- base=clone(remote.state);desired=clone(remote.state);revision=remote.revision;dirty=window.nnpLifestyle.ensure(desired);conflict=false;remotePending=false;ready=true;cache();appBridge.setState(desired,{goHome});setStatus(dirty?'Saved locally · syncing':'Synced');if(dirty)schedule()
+function adopt(remote,goHome=false,resumeAccount){
+ base=clone(remote.state);desired=clone(remote.state);revision=remote.revision;dirty=window.nnpLifestyle.ensure(desired);conflict=false;remotePending=false;ready=true;cache();appBridge.setState(desired,{goHome,resumeAccount});setStatus(dirty?'Saved locally · syncing':'Synced');if(dirty)schedule()
 }
 function schedule(){clearTimeout(timer);if(!user||!ready||conflict||remotePending)return;timer=setTimeout(flush,900)}
 function save(state){
@@ -109,22 +109,22 @@ function friendly(e){const code=e?.code||'';if(code==='permission-denied')return
 async function initializeUser(next){
  practiceCloud.connect(sdk,firestore,next?.uid);
  const previousUser=user;const token=++epoch;clearTimeout(timer);unsub?.();unsub=null;busy=false;ready=false;dirty=false;base=null;desired=null;revision=0;conflict=false;remotePending=false;user=next;
- if(!next){initializing=false;ref=null;setStatus('Not connected');if(previousUser)appBridge.setState(appBridge.getLegacy(),{goHome:true});return}
+ if(!next){initializing=false;ref=null;setStatus('Not connected');if(previousUser)appBridge.setState(appBridge.getLegacy(),{goHome:true,resumeAccount:null});return}
  initializing=true;ref=rootRef(next.uid);setStatus('Connecting…');
  const cached=loadCache(next.uid);
  try{
   const remote=await readCloud();if(token!==epoch)return;
   if(cached?.dirty&&cached.state){
-    desired=validate(cached.state);window.nnpLifestyle.ensure(desired);base=cached.base;revision=cached.revision||0;dirty=true;ready=true;appBridge.setState(desired,{goHome:true});
+    desired=validate(cached.state);window.nnpLifestyle.ensure(desired);base=cached.base;revision=cached.revision||0;dirty=true;ready=true;appBridge.setState(desired,{goHome:true,resumeAccount:next.uid});
     if(revision!==remote.revision){conflict=true;setStatus('Sync conflict','Unsynced device changes are safe. Choose which copy to keep.')}else{setStatus(ready?'Saved locally · syncing':'Saved locally · sync paused');schedule()}
-  }else if(remote.state){adopt(remote,true)}
+  }else if(remote.state){adopt(remote,true,next.uid)}
   else{
     const legacy=appBridge.getLegacy();
     const use=confirm('Create your Firebase workspace using the projects and profile on this device? Choose Cancel to start with a fresh default workspace. Your existing device data will remain available.');
     desired=validate(clone(use?legacy:appBridge.getInitial()));window.nnpLifestyle.ensure(desired);
     if(!desired.profile.name)desired.profile.name=next.displayName||'';
     if(!desired.profile.email)desired.profile.email=next.email||'';
-    ready=true;dirty=true;cache();appBridge.setState(desired,{goHome:true});setStatus('Creating cloud workspace…');schedule();
+    ready=true;dirty=true;cache();appBridge.setState(desired,{goHome:true,resumeAccount:next.uid});setStatus('Creating cloud workspace…');schedule();
   }
   unsub=sdk.onSnapshot(ref,{includeMetadataChanges:true},async snap=>{
     if(token!==epoch||!snap.exists()||snap.metadata.hasPendingWrites||snap.metadata.fromCache)return;
@@ -141,8 +141,8 @@ async function initializeUser(next){
   },e=>setStatus('Sync listener failed',friendly(e)));
  }catch(e){
   if(token!==epoch)return;
-  if(cached?.state){desired=validate(cached.state);window.nnpLifestyle.ensure(desired);base=cached.base;revision=cached.revision||0;dirty=!!cached.dirty;appBridge.setState(desired,{goHome:true});}
-  else {desired=null;appBridge.setState(appBridge.getLegacy(),{goHome:true});}
+  if(cached?.state){desired=validate(cached.state);window.nnpLifestyle.ensure(desired);base=cached.base;revision=cached.revision||0;dirty=!!cached.dirty;appBridge.setState(desired,{goHome:true,resumeAccount:next.uid});}
+  else {desired=null;appBridge.setState(appBridge.getLegacy(),{goHome:true,resumeAccount:null});}
   setStatus('Cloud connection failed',friendly(e))
  }finally{if(token===epoch){initializing=false;render()}}
 }

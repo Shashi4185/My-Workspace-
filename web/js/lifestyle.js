@@ -35,8 +35,13 @@ window.nnpLifestyle=(()=>{
  const stat=(a,b,c='')=>`<div class="life-stat"><span>${escape(a)}</span><strong>${escape(b)}</strong>${c?'<small>'+escape(c)+'</small>':''}</div>`;
  const field=(label,key,value,{type='number',max=10000000,step='1',min=0}={})=>`<label>${label}<input data-life-field="${key}" type="${type}" ${type==='number'?`min="${min}" max="${max}" step="${step}"`:''} value="${escape(value??'')}" placeholder="${type==='number'?'Not recorded':'Add details'}"></label>`;
  const bar=n=>`<div class="progress"><div style="width:${Math.max(0,Math.min(100,n))}%"></div></div>`;
- function render(p,root,save,{reset=false}={}){
+ function render(p,root,save,{reset=false,resume}={}){
   if(activeProject!==p||reset){activeProject=p;activeDay=Math.max(1,Math.min(90,currentDay()));tab='daily'}
+  if(resume&&tabs.some(([key])=>key===resume.lifeTab)){
+   tab=resume.lifeTab;
+   if(Number.isInteger(resume.day)&&resume.day>=1&&resume.day<=90)activeDay=resume.day
+  }
+  rememberSection({lifeTab:tab,day:activeDay});
   const l=p.lifestyle,n=activeDay,d=l.days[n]||{},missions=n===1?first:recurring,ph=phase(n),done=count(d);
   const phaseIdx=Math.floor((n-1)/30);
   const update=(fn)=>{fn(l);const next=Array.from({length:90},(_,i)=>i+1).find(i=>count(l.days[i])<10);p.next=next?'Day '+next+' · '+(next===1?'The Beginning':phase(next).name):'All 90 days complete';save()};
