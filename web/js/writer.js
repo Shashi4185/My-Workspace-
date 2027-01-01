@@ -1,4 +1,4 @@
-window.writerStudio=function(root,project,draft,saveDraft,overview,resumePane){
+window.writerStudio=function(root,project,draft,saveDraft,overview,resumePane,advanced=false){
  const tabs=['Script','Title Page','Beat Sheet','Storyboard','Catalog','Cast & Crew','Budget','Schedule','Files & Media','Breakdown','Shot List','Comments'];
  const treatmentPane=tabs.push('Story Treatment')-1;
  const formats={h2:'Scene Heading',div:'Action',h3:'Character',h4:'Dialogue',h5:'Parenthetical',h6:'Transition'};
@@ -13,7 +13,7 @@ window.writerStudio=function(root,project,draft,saveDraft,overview,resumePane){
  <button data-overview>Project overview ↗</button>
  </div>
  <div class="ws-main">
- <div class="ws-bar"><button data-menu aria-label="Toggle project sidebar">☰</button><button data-refresh-pane title="Refresh this section"></button>
+ <div class="ws-bar"><button data-menu aria-label="Toggle project sidebar">☰</button><button data-simple>← Write</button><button data-refresh-pane title="Refresh this section"></button>
  <button data-file>File</button><button data-edit>Edit</button><button data-view>View</button><button data-help>Help</button>
  <button class="ws-share">Share</button></div>
  <div class="ws-format"><select aria-label="Screenplay format">${options}</select>
@@ -101,6 +101,13 @@ window.writerStudio=function(root,project,draft,saveDraft,overview,resumePane){
  prose.oninput=()=>{draft.treatment=prose.value;fit();stats();saveDraft()};
  new ResizeObserver(()=>{if(treatment.isConnected&&!treatment.hidden)fit()}).observe(treatment.querySelector('label'));
  function stats(){
+  if(!advanced){
+   for(const [key,value] of [['story',prose.value],['script',draft.body]]){
+    const count=(value.match(/\S+/g)||[]).length;
+    find('[data-count="'+key+'"]').textContent=count+(count===1?' word':' words')
+   }
+   return
+  }
   const words=(text().match(/\S+/g)||[]).length;
   const scenes=[...editor.querySelectorAll('h2')].filter(h=>h.textContent.trim()).length;
   find('.ws-foot span').textContent=words+(words===1?' word':' words')+(pane===treatmentPane?'':' · '+scenes+(scenes===1?' scene':' scenes'))+' · Autosave on'
@@ -129,7 +136,8 @@ window.writerStudio=function(root,project,draft,saveDraft,overview,resumePane){
  }
  function reflect(){
   const tag=block()?.localName;
-  format.value=Object.hasOwn(formats,tag)?tag:'div'
+  format.value=Object.hasOwn(formats,tag)?tag:'div';
+  if(!advanced)hint()
  }
  editor.onkeyup=editor.onmouseup=editor.onfocus=reflect;
  function command(cmd,arg){
@@ -148,6 +156,61 @@ window.writerStudio=function(root,project,draft,saveDraft,overview,resumePane){
   document.execCommand('insertParagraph');
   command('formatBlock',['h3','h5'].includes(tag)?'h4':'div')
  };
+ function hint(){
+  find('[data-guidance]').textContent={
+   h2:'INT. means indoors, EXT. means outdoors. Try INT. KITCHEN – NIGHT, then press Enter.',
+   div:'Describe what we see or hear. Use the present tense.',
+   h3:'Type the name of the person speaking. Press Enter for their dialogue.',
+   h4:'Write what they say, without quotation marks. Press Enter for action.',
+   h5:'A short direction for the actor, like (whispering).',
+   h6:'How the scene changes, like CUT TO:'
+  }[format.value]
+ }
+ if(!advanced){
+  root.innerHTML=`<div class="simple-writer">
+   <div class="write-top"><div data-picker-slot></div><button class="secondary" data-rename>Rename</button><button class="primary" data-action="newStory">＋ New story</button><small>Autosave on</small></div>
+   <div class="write-pair">
+    <section class="write-card">
+     <div class="write-heading"><span>1</span><h2><label for="story-treatment">Story</label></h2><small data-count="story"></small></div>
+     <p>Tell the whole story in your own words, from beginning to end.</p>
+     <div data-story-slot></div>
+    </section>
+    <section class="write-card">
+     <div class="write-heading"><span>2</span><h2>Screenplay</h2><small data-count="script"></small></div>
+     <p>Turn your story into scenes. Choose a line type as you write.</p>
+     <div class="write-format"><details><summary>Show example</summary>
+      <div><b>Scene heading</b> · INT. KITCHEN – NIGHT<br><b>Action</b> · A kettle whistles. Maya turns off the stove.<br><b>Character</b> · MAYA<br><b>Dialogue</b> · I thought you left.</div>
+     </details></div>
+     <small data-guidance></small>
+     <div data-script-slot></div>
+    </section>
+   </div>
+   <div class="write-bottom"><button class="secondary" data-advanced>More writing tools</button><button class="secondary" data-pdf>Print screenplay / PDF</button></div>
+  </div>`;
+  find('[data-picker-slot]').append(stories);
+  find('[data-story-slot]').append(prose);
+  find('[data-script-slot]').append(editor);
+  find('.write-format').prepend(format);
+  prose.placeholder='Start with your main character. What do they want? What stands in their way?';
+  prose.setAttribute('aria-label','Story');
+  prose.oninput=()=>{draft.treatment=prose.value;stats();saveDraft()};
+  format.value=editor.firstElementChild?.localName==='h2'?'h2':'div';
+  format.onchange=()=>{const chosen=format.value;command('formatBlock',chosen)};
+  editor.setAttribute('aria-describedby','screenplay-tip');
+  find('[data-guidance]').id='screenplay-tip';
+  const mark=i=>rememberSection({story:draft.id,pane:i});
+  prose.onfocus=()=>mark(treatmentPane);
+  editor.onfocus=()=>{mark(0);reflect()};
+  find('[data-rename]').onclick=()=>{
+   const value=prompt('Story title',draft.title)?.trim();
+   if(value){draft.title=value;stories.selectedOptions[0].textContent=value;saveDraft()}
+  };
+  find('[data-advanced]').onclick=()=>window.writerStudio(root,project,draft,saveDraft,overview,0,true);
+  find('[data-pdf]').onclick=()=>window.print();
+  mark(resumePane===0?0:treatmentPane);hint();stats();
+  return
+ }
+ find('[data-simple]').onclick=()=>window.writerStudio(root,project,draft,saveDraft,overview,pane);
  function show(i){
   rememberSection({story:draft.id,pane:i});
   if(i===0)format.value=editor.firstElementChild?.localName==='h2'?'h2':'div';

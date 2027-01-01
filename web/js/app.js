@@ -472,7 +472,12 @@ function unlockWorkspace(){
   document.body.classList.remove('workspace-locked');navigate('home');
 }
 function promptForm(title,fields,callback){const values=fields.map(f=>prompt(f.label,f.default||''));if(values.some(v=>v===null))return;callback(values)}
-function newStory(){const p=get(current);promptForm('New story',[{label:'Story title'},{label:'Genre'},{label:'First character (optional)'}],([title,genre,char])=>{if(!title.trim())return;const s={id:uid(),title,genre,characters:char?[char]:[],body:''};p.stories.push(s);save();story(s.id)})}
+function newStory(){
+ const p=get(current),title=prompt('What is your story called?')?.trim();
+ if(!title)return;
+ const s={id:uid(),title,genre:'',characters:[],body:'',treatment:''};
+ p.stories.push(s);save();story(s.id)
+}
 function story(id){
  const p=db.projects.find(project=>project.kind==='writer'&&project.stories?.some(s=>s.id===id))||get(current);
  const s=p.stories.find(item=>item.id===id)||p.stories[0]||{id:uid(),title:'My Project',genre:'Film & TV',characters:[],body:''};
@@ -551,7 +556,7 @@ function refreshCurrentView(){
  const draft=$('#taskText')?.value;
  const focus=$('#focusText')?.value,selection=$('#focusProject')?.value;
  // Keep live editor and assessment elements mounted, including their in-memory state.
- if($('#profileForm')||$('.studio')||$('dialog[open]')||$('#practicePad')?.open||$('#filesPad')?.open||$('#quizBody form')||$('#testReply')?.value){
+ if($('#profileForm')||$('.simple-writer')||$('.studio')||$('dialog[open]')||$('#practicePad')?.open||$('#filesPad')?.open||$('#quizBody form')||$('#testReply')?.value){
   refreshAvatar();
   if($('.studio')&&!$('dialog[open]'))$('.studio').refreshPane?.();
   if(project)refreshStreakPanel(project);
@@ -606,6 +611,10 @@ function captureSection(){
   section.pads=['practicePad','filesPad'].filter(id=>document.getElementById(id)?.open);
   section.phases=[...document.querySelectorAll('details.course-phase[open]')].map(d=>d.id)
  }
+ if(section.story&&$('.simple-writer')){
+  section.storyScroll=$('#story-treatment').scrollTop;
+  section.scriptScroll=$('.ws-script').scrollTop
+ }
  if(section.story)section.desk=$('.ws-desk')?.scrollTop;
  persistSection()
 }
@@ -639,6 +648,11 @@ function resumeSection(remote){
   if(Number.isFinite(saved.y))window.scrollTo(0,saved.y);
   if(remote&&current==='career'&&['practicePad','filesPad','accuracy','testsTitle','addTask','notes'].includes(saved.anchor)){
    document.getElementById(saved.anchor)?.scrollIntoView({block:'start'})
+  }
+  if($('.simple-writer')){
+   $('#story-treatment').scrollTop=saved.storyScroll||0;
+   $('.ws-script').scrollTop=saved.scriptScroll||0;
+   if(remote&&saved.pane===0&&matchMedia('(max-width:1000px)').matches)$('.write-card:last-child').scrollIntoView({block:'start'})
   }
   if(saved.desk&&$('.ws-desk'))$('.ws-desk').scrollTop=saved.desk
  }catch{home()}
