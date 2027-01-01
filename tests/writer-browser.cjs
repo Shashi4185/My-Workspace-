@@ -12,7 +12,17 @@ const fs=require('fs'),path=require('path'),assert=require('assert');
  const errors=[];p.on('pageerror',e=>{console.log(e.message);errors.push(e.message)});
  await p.goto('http://localhost/');
  await p.evaluate(()=>open('writer'));
- p.setDefaultTimeout(2300);
+ p.setDefaultTimeout(3500);
+ for(const width of [390,1366]){
+  await p.setViewportSize({width,height:800});
+  const layout=await p.evaluate(async()=>{
+   const faces=await document.fonts.load('12pt "Courier Prime"');
+   const [story,script]=['#story-treatment','.ws-script'].map(sel=>document.querySelector(sel));
+   return faces.length>0&&script.getBoundingClientRect().top>story.getBoundingClientRect().bottom&&
+    [story,script].every(el=>getComputedStyle(el).fontFamily.includes('Courier Prime')&&getComputedStyle(el).fontSize==='16px')
+  });
+  assert(layout,'Stacked Courier Prime editors at '+width);
+ }
  await p.fill('#story-treatment','Maya waits for a friend.');
  await p.locator('.ws-script').click();await p.keyboard.type('INT. CAFE');
  await p.keyboard.press('Enter');await p.keyboard.type('Maya waits.');

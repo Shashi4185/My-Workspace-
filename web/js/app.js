@@ -652,7 +652,7 @@ function resumeSection(remote){
   if($('.simple-writer')){
    $('#story-treatment').scrollTop=saved.storyScroll||0;
    $('.ws-script').scrollTop=saved.scriptScroll||0;
-   if(remote&&saved.pane===0&&matchMedia('(max-width:1000px)').matches)$('.write-card:last-child').scrollIntoView({block:'start'})
+   if(remote&&saved.pane===0)$('.write-card:last-child').scrollIntoView({block:'start'})
   }
   if(saved.desk&&$('.ws-desk'))$('.ws-desk').scrollTop=saved.desk
  }catch{home()}
