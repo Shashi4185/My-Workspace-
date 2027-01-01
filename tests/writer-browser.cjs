@@ -25,6 +25,11 @@ const fs=require('fs'),path=require('path'),assert=require('assert');
  await p.click('form .accent');await p.waitForSelector('article',{state:'visible'});
  console.log(name)
  }
+ await go(12);
+ const treatment='Opening scene\n\n'+('A long story. '.repeat(500))+'The end.';
+ await p.fill('#story-treatment',treatment);
+ await go(0);
+ assert.equal(await p.innerText('.ws-script'),'INT. CAFE');
  await add(2,'Opening',{act:'Act I',scene:1});
  await add(5,'Sam',{rate:'400',role:'Hero'});
  await add(4,'Cup',{type:1});
@@ -43,6 +48,8 @@ const fs=require('fs'),path=require('path'),assert=require('assert');
  await go(10);assert.equal(await p.locator('article img').count(),1);assert.match(await p.innerText('.prod-results'),/Cafe shot/);
  await add(11,'Cut here',{scene:1});
  await p.click('.ws-home');await p.evaluate(()=>open('writer'));
+ await go(12);
+ assert.equal(await p.inputValue('#story-treatment'),treatment);
  await go(7);assert.match(await p.innerText('.prod-call'),/Sam/);
  assert.match(await p.innerText('.prod-results'),/INT. CAFE/);
  await p.setViewportSize({width:390,height:800});

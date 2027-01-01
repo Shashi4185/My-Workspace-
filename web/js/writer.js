@@ -1,5 +1,6 @@
 window.writerStudio=function(root,project,draft,saveDraft,overview){
  const tabs=['Script','Title Page','Beat Sheet','Storyboard','Catalog','Cast & Crew','Budget','Schedule','Files & Media','Breakdown','Shot List','Comments'];
+ const treatmentPane=tabs.push('Story Treatment')-1;
  const formats={h2:'Scene Heading',div:'Action',h3:'Character',h4:'Dialogue',h5:'Parenthetical',h6:'Transition'};
  const options=Object.entries(formats).map(([tag,label])=>`<option value="${tag}">${label}</option>`).join('');
  root.innerHTML=`<div class="studio">
@@ -8,7 +9,7 @@ window.writerStudio=function(root,project,draft,saveDraft,overview){
  <div class="ws-project"><span>✎</span><div><input aria-label="Project title" data-title placeholder="Untitled"><input aria-label="Genre" data-genre placeholder="Genre"></div></div>
  <select aria-label="Switch story" data-stories></select>
  <button data-action="newStory" class="ws-new">＋ New story</button>
- ${tabs.map((t,i)=>`<button data-pane="${i}">${t}</button>`).join('')}
+ ${[0,treatmentPane,...tabs.slice(1,-1).map((_,i)=>i+1)].map(i=>`<button data-pane="${i}">${tabs[i]}</button>`).join('')}
  <button data-overview>Project overview ↗</button>
  </div>
  <div class="ws-main">
@@ -23,6 +24,11 @@ window.writerStudio=function(root,project,draft,saveDraft,overview){
  <div class="ws-desk"><div class="ws-paper">
  <div class="ws-script" role="textbox" aria-label="Screenplay" aria-multiline="true" contenteditable="true"></div>
  <div class="ws-cover" hidden>${['title','author','based on','copyright','contact info'].map(k=>`<input data-cover="${k}" aria-label="${k}" placeholder="${k.toUpperCase()}">`).join('')}</div>
+ <section class="ws-treatment" hidden>
+ <label for="story-treatment">Story Treatment</label>
+ <textarea id="story-treatment" placeholder="Tell the whole story in prose, from the opening scene to the final moment…" spellcheck="true"></textarea>
+ <div class="treatment-print"></div>
+ </section>
  <div class="ws-plan" hidden></div>
  </div></div>
  <div class="ws-tools"><button data-tools>TOOLS</button><button data-pane="2">◫ &nbsp; Beats</button><button data-pane="9">✧ &nbsp; Breakdown</button><button data-pane="10">▣ &nbsp; Shot List</button></div>
@@ -82,10 +88,22 @@ window.writerStudio=function(root,project,draft,saveDraft,overview){
    block.append(line||document.createElement('br'));editor.append(block)
   }
  }
+ const treatment=find('.ws-treatment'),prose=find('#story-treatment');
+ prose.value=draft.treatment||'';
+ const text=()=>pane===treatmentPane?prose.value:draft.body;
+ function fit(){
+  const scroll=desk.scrollTop;
+  prose.style.height='auto';
+  prose.style.height=prose.scrollHeight+'px';
+  desk.scrollTop=scroll;
+  find('.treatment-print').textContent=prose.value
+ }
+ prose.oninput=()=>{draft.treatment=prose.value;fit();stats();saveDraft()};
+ new ResizeObserver(()=>{if(!treatment.hidden)fit()}).observe(treatment.querySelector('label'));
  function stats(){
-  const words=(draft.body.match(/\S+/g)||[]).length;
+  const words=(text().match(/\S+/g)||[]).length;
   const scenes=[...editor.querySelectorAll('h2')].filter(h=>h.textContent.trim()).length;
-  find('.ws-foot span').textContent=words+(words===1?' word':' words')+' · '+scenes+(scenes===1?' scene':' scenes')+' · Autosave on'
+  find('.ws-foot span').textContent=words+(words===1?' word':' words')+(pane===treatmentPane?'':' · '+scenes+(scenes===1?' scene':' scenes'))+' · Autosave on'
  }
  function scenes(){
   const seen=new Set();
@@ -132,14 +150,15 @@ window.writerStudio=function(root,project,draft,saveDraft,overview){
  };
  function show(i){
   if(i===0)format.value=editor.firstElementChild?.localName==='h2'?'h2':'div';
-  pane=i;editor.hidden=i!==0;cover.hidden=i!==1;plan.hidden=i<2;
+  pane=i;editor.hidden=i!==0;cover.hidden=i!==1;treatment.hidden=i!==treatmentPane;plan.hidden=i<2||!treatment.hidden;
   find('.ws-format').hidden=i!==0;
   find('.ws-tools').hidden=i!==0;
   for(const b of all('[data-pane]'))b.classList.toggle('chosen',+b.dataset.pane===i);
   ui.classList.remove('expanded');
   updateTitle(draft.title);
-  desk.classList.toggle('planning',i>=2);
-  if(i>=2)window.productionBoard(plan,project,draft,tabs[i],scenes(),()=>{
+  desk.classList.toggle('planning',!plan.hidden);
+  if(!treatment.hidden)fit();
+  if(!plan.hidden)window.productionBoard(plan,project,draft,tabs[i],scenes(),()=>{
    draft.screenplay={text:draft.body,html:clean(editor).innerHTML};
    saveDraft()
   },show);
@@ -162,15 +181,15 @@ window.writerStudio=function(root,project,draft,saveDraft,overview){
  find('[data-close]').onclick=()=>dialog.close();
  function download(){
   const a=document.createElement('a');
-  a.href=URL.createObjectURL(new Blob([draft.body],{type:'text/plain'}));
-  a.download=(draft.title||'Script')+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+  a.href=URL.createObjectURL(new Blob([text()],{type:'text/plain'}));
+  a.download=(draft.title||'Script')+(pane===treatmentPane?' - Treatment':'')+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
  }
- find('[data-file]').onclick=()=>menu('File',[['Title page',()=>show(1)],['Download script (.txt)',download],['Print current view',()=>window.print()],['Project overview',overview]]);
+ find('[data-file]').onclick=()=>menu('File',[['Title page',()=>show(1)],[pane===treatmentPane?'Download treatment (.txt)':'Download script (.txt)',download],['Print current view',()=>window.print()],['Project overview',overview]]);
  find('[data-edit]').onclick=()=>menu('Project details',[['Rename project',()=>{ui.classList.remove('collapsed','focus-mode');ui.classList.add('expanded');title.select()}],['Cast & Crew',()=>show(5)],['Comments',()=>show(11)]]);
  find('[data-help]').onclick=()=>menu('Select a line and choose its screenplay format. Enter after a character starts dialogue. Use Shift + Enter for a line break. View toggles focus mode. Use the sidebar for production tools and project settings.');
  find('.ws-share').onclick=async()=>{
-  if(!navigator.share)return menu('Share a copy',[['Download script',download]]);
-  try{await navigator.share({title:draft.title,text:draft.body})}catch(e){if(e.name!=='AbortError')menu('Sharing unavailable',[['Download script',download]])}
+  if(!navigator.share)return menu('Share a copy',[[pane===treatmentPane?'Download treatment':'Download script',download]]);
+  try{await navigator.share({title:draft.title,text:text()})}catch(e){if(e.name!=='AbortError')menu('Sharing unavailable',[['Download script',download]])}
  };
  show(0)
 };

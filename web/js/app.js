@@ -480,7 +480,7 @@ function story(id){
  window.writerStudio($('#content'),p,s,()=>{
   if(!p.stories.includes(s))p.stories.push(s);
   p.lastStory=s.id;
-  if(s.body.trim())logStreak(p);
+  if(s.body.trim()||s.treatment?.trim())logStreak(p);
   save()
  },()=>open(p.id,true,true))
 }

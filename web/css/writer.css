@@ -109,3 +109,12 @@ body:has(.studio) :is(.app,main,#content,#content .studio,.ws-main,.ws-desk,.ws-
 .ws-plan .prod-total{color:black;background:white}
 }
 .ws-plan canvas{display:block;width:100%;touch-action:none;cursor:crosshair;border:1px solid #aaa}
+.ws-treatment label{display:block;font:600 24px/1.4 "Space Grotesk",sans-serif;border-bottom:1px solid #ddd;padding-bottom:14px;margin-bottom:22px}
+.studio #story-treatment,.treatment-print{display:block;width:100%;min-height:65vh;font:18px/1.75 Georgia,serif;white-space:pre-wrap;overflow-wrap:anywhere;overflow:hidden}
+.studio #story-treatment:focus-visible{outline:none}
+.studio #story-treatment::placeholder{color:#777}
+.treatment-print{display:none}
+@media print{
+.studio #story-treatment{display:none}
+.treatment-print{display:block;overflow:visible}
+}
