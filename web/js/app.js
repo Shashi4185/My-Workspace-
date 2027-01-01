@@ -578,7 +578,7 @@ $('#brandTitle').onclick=async()=>{
  try{refreshCurrentView();await flushWorkspace()}
  finally{button.disabled=false}
 };
-// Navigation belongs to this browser and account, never to a synced project.
+// Each account keeps an offline fallback separate from its cloud navigation record.
 let sectionKey='workspace-section:local',restoring=null,section=null,startHome=false;
 try{
  startHome=sessionStorage.getItem('workspace-start-home')==='1';
@@ -597,6 +597,12 @@ function captureSection(){
  if(!section||workspaceLocked||restoring||section.page!==current)return;
  section.y=window.scrollY;
  if(current==='career'){
+  const targets=['practicePad','filesPad','accuracy','testsTitle','addTask','notes'];
+  const nearest=targets.map(id=>document.getElementById(id)).filter(Boolean)
+   .map(node=>({id:node.id,top:node.getBoundingClientRect().top}))
+   .filter(item=>item.top<=window.innerHeight*.45&&item.top>=-window.innerHeight)
+   .sort((a,b)=>Math.abs(a.top)-Math.abs(b.top))[0];
+  section.anchor=nearest?.id;
   section.pads=['practicePad','filesPad'].filter(id=>document.getElementById(id)?.open);
   section.phases=[...document.querySelectorAll('details.course-phase[open]')].map(d=>d.id)
  }
@@ -612,10 +618,10 @@ document.addEventListener('toggle',e=>{
 },true);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)captureSection()});
 window.addEventListener('pagehide',captureSection);
-function resumeSection(){
- let saved;
- try{saved=JSON.parse(localStorage.getItem(sectionKey))}catch{}
- if(startHome||!saved||typeof saved.page!=='string'){home();return}
+function resumeSection(remote){
+ let saved=remote;
+ if(!saved)try{saved=JSON.parse(localStorage.getItem(sectionKey))}catch{}
+ if((startHome&&!remote)||!saved||typeof saved.page!=='string'){home();return}
  restoring=saved;
  try{
   const project=get(saved.page);
@@ -631,6 +637,9 @@ function resumeSection(){
   }else if(saved.page==='catch'&&get(saved.project))catchup(saved.project);
   else navigate(saved.page);
   if(Number.isFinite(saved.y))window.scrollTo(0,saved.y);
+  if(remote&&current==='career'&&['practicePad','filesPad','accuracy','testsTitle','addTask','notes'].includes(saved.anchor)){
+   document.getElementById(saved.anchor)?.scrollIntoView({block:'start'})
+  }
   if(saved.desk&&$('.ws-desk'))$('.ws-desk').scrollTop=saved.desk
  }catch{home()}
  finally{restoring=null}
@@ -642,7 +651,24 @@ if(workspaceLocked)lockWorkspace();else resumeSection();
 function learningViewIdle(){
  return current==='career'&&!document.querySelector('#practicePad')?.open&&!document.querySelector('#filesPad')?.open&&!document.querySelector('#quizBody form')&&!document.querySelector('#testReply')?.value&&!document.querySelector('#taskText')?.value&&!document.activeElement?.matches('input,textarea,select')&&!document.querySelector('dialog[open]');
 }
-window.nnpApp={getState:()=>structuredClone(db),getInitial:()=>structuredClone(initial),getLegacy:()=>{try{return JSON.parse(localStorage.getItem(KEY))||structuredClone(initial)}catch(e){return structuredClone(initial)}},setState(state,{goHome=false,resumeAccount}={}){db=structuredClone(state);migrateProjectNames(db);upgradeCourse(db);window.nnpLifestyle.ensure(db);if(resumeAccount!==undefined)sectionKey='workspace-section:'+(resumeAccount?'user:'+resumeAccount:'local');if(workspaceLocked)return;if(resumeAccount)return resumeSection();if(goHome||current==='home')home();else if(current==='career')open('career',true);else if(current==='projects')projects();else if(current==='today')todayPage();else if(current==='activity')activityPage();else if(current==='profile'&&!$('#profileForm'))profile();else home()},canRefresh:()=>!workspaceLocked&&(learningViewIdle()||['home','projects','activity'].includes(current)||(current==='today'&&!document.querySelector('#focusText')?.value&&!document.activeElement?.matches('#focusText,#focusProject'))||(current==='profile'&&!$('#profileForm'))),refreshProfile(){if(current==='profile'&&!$('#profileForm'))profile()}};
+window.nnpApp={
+ sectionForSync(uid){
+  if(workspaceLocked||reloading||restoring||sectionKey!=='workspace-section:user:'+uid)return;
+  captureSection();
+  return section&&JSON.stringify(section)
+ },
+ resumeRemote(uid,location){
+  if(workspaceLocked||reloading||sectionKey!=='workspace-section:user:'+uid)return false;
+  if($('dialog[open], #profileForm, #quizBody form:not([data-graded])')||$('#taskText')?.value||$('#focusText')?.value||$('#testReply')?.value)return false;
+  if(location.story&&!get(location.page)?.stories?.some(s=>s.id===location.story))return false;
+  resumeSection(location);
+  return true
+ },
+ getState:()=>structuredClone(db),getInitial:()=>structuredClone(initial),getLegacy:()=>{try{return JSON.parse(localStorage.getItem(KEY))||structuredClone(initial)}catch(e){return structuredClone(initial)}},setState(state,{goHome=false,resumeAccount}={}){db=structuredClone(state);migrateProjectNames(db);upgradeCourse(db);window.nnpLifestyle.ensure(db);if(resumeAccount!==undefined)sectionKey='workspace-section:'+(resumeAccount?'user:'+resumeAccount:'local');if(workspaceLocked)return;if(resumeAccount){
+  const remote=window.sectionSync?.start(resumeAccount);
+  const force=startHome;startHome=false;
+  return force?home():resumeSection(remote)
+ }if(goHome||current==='home')home();else if(current==='career')open('career',true);else if(current==='projects')projects();else if(current==='today')todayPage();else if(current==='activity')activityPage();else if(current==='profile'&&!$('#profileForm'))profile();else home()},canRefresh:()=>!workspaceLocked&&(learningViewIdle()||['home','projects','activity'].includes(current)||(current==='today'&&!document.querySelector('#focusText')?.value&&!document.activeElement?.matches('#focusText,#focusProject'))||(current==='profile'&&!$('#profileForm'))),refreshProfile(){if(current==='profile'&&!$('#profileForm'))profile()}};
 
 
 // Appearance is saved separately from project data.
