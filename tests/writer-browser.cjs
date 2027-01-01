@@ -1,0 +1,52 @@
+// Optional local integration test. Requires playwright-core and Chrome.
+const fs=require('fs'),path=require('path'),assert=require('assert');
+(async()=>{
+ const browser=await require('playwright-core').chromium.launch({channel:'chrome',headless:true});
+ try{
+ const p=await browser.newPage({viewport:{width:1366,height:800}});
+ await p.route('**/*',route=>{
+ const url=new URL(route.request().url());
+ const file=path.join('web',url.pathname==='/'?'index.html':url.pathname);
+ return url.host==='localhost'&&fs.existsSync(file)&&!file.includes('sync.js')?route.fulfill({path:file}):route.abort()
+ });
+ const errors=[];p.on('pageerror',e=>{console.log(e.message);errors.push(e.message)});
+ await p.goto('http://localhost/');
+ await p.evaluate(()=>open('writer'));
+ p.setDefaultTimeout(2300);
+ await p.locator('.ws-script').click();await p.keyboard.type('INT. CAFE');
+ const go=i=>p.click('.ws-side [data-pane="'+i+'"]');
+ async function add(i,name,values={}){
+ await go(i);await p.click('[data-add]');
+ await p.fill('form [name=name]',name);
+ for(const [k,v] of Object.entries(values)){
+ const f=p.locator('form [name='+k+']');
+ if(v===1)await f.selectOption({index:1});else await f.fill(v)
+ }
+ await p.click('form .accent');await p.waitForSelector('article',{state:'visible'});
+ console.log(name)
+ }
+ await add(2,'Opening',{act:'Act I',scene:1});
+ await add(5,'Sam',{rate:'400',role:'Hero'});
+ await add(4,'Cup',{type:1});
+ await add(9,'Tea',{scene:1,item:1,person:1});
+ await add(7,'Day one',{scene:1,date:'2026-12-31',time:'09:00'});
+ assert.match(await p.innerText('.prod-call'),/Cup/);
+ assert.match(await p.innerText('.prod-call'),/Sam/);
+ await add(6,'Acting',{person:1,qty:'2',actual:'500'});
+ assert.match(await p.innerText('.prod-total'),/300/);
+ await add(8,'Photo',{url:'https://example.org'});
+ await add(3,'Cafe shot',{scene:1,seconds:'20'});
+ await p.click('[data-sketch]');
+ const box=await p.locator('.ws-plan canvas').boundingBox();
+ await p.mouse.move(box.x+10,box.y+10);await p.mouse.down();await p.mouse.move(box.x+50,box.y+50);await p.mouse.up();
+ await p.click('.ws-plan dialog .accent');
+ await go(10);assert.equal(await p.locator('article img').count(),1);assert.match(await p.innerText('.prod-results'),/Cafe shot/);
+ await add(11,'Cut here',{scene:1});
+ await p.click('.ws-home');await p.evaluate(()=>open('writer'));
+ await go(7);assert.match(await p.innerText('.prod-call'),/Sam/);
+ assert.match(await p.innerText('.prod-results'),/INT. CAFE/);
+ await p.setViewportSize({width:390,height:800});
+ assert(await p.evaluate(()=>document.querySelector('.ws-desk').scrollWidth<=innerWidth));
+ assert.deepEqual(errors,[])
+ }finally{await browser.close()}
+})()

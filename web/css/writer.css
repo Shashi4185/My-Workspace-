@@ -68,3 +68,44 @@ body:has(.studio){overflow:visible}
 body:has(.studio) :is(#sidebar,main>header,.ws-side,.ws-bar,.ws-format,.ws-foot,.ws-tools,#toast,#newRelease){display:none!important}
 body:has(.studio) :is(.app,main,#content,#content .studio,.ws-main,.ws-desk,.ws-paper,.ws-script){display:block;position:static;overflow:visible;min-height:0;height:auto;margin:0;padding:0;box-shadow:none;background:white;zoom:1}
 }
+.ws-desk.planning{padding:0;background:#f4f2f5}
+.planning .ws-paper{padding:clamp(14px,3vw,44px);max-width:1500px;min-height:100%;font:15px/1.5 "Space Grotesk",sans-serif;zoom:1!important;background:transparent;box-shadow:none}
+.ws-plan{color:#28232e;overflow-wrap:anywhere}
+.ws-plan :is(h2,h3,p){color:inherit;margin:8px 0}
+.ws-plan h2{font-size:26px}
+.ws-plan .prod-head,.ws-plan .prod-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ws-plan .prod-head{justify-content:space-between}
+.ws-plan :is(button,input,select,textarea){background:white;color:#322739;padding:8px 11px;border:1px solid #d6ced9;border-radius:7px;font:inherit;max-width:100%;box-sizing:border-box}
+.ws-plan button{cursor:pointer;white-space:normal}
+.ws-plan button.accent,.ws-plan button:hover{background:#784681;color:white}
+.ws-plan button:disabled{opacity:.35}
+.ws-plan select{appearance:auto}
+.ws-plan :is(input,textarea)::placeholder{color:#615865}
+.ws-plan .prod-total{margin:20px 0;padding:15px;background:#302936;color:#fff;border-radius:10px;font-weight:bold}
+.prod-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,245px),1fr));gap:16px}
+.prod-grid article,.prod-call,.prod-empty{display:flex;flex-direction:column;gap:10px;padding:16px;background:white;border-radius:10px;border-top:4px solid var(--stripe,#aaa);box-shadow:0 2px 7px #22102c10}
+.prod-grid article small{color:#765481;letter-spacing:1px}
+.prod-grid article b{font-weight:normal;color:#716776;margin-right:5px}
+.prod-grid article p{white-space:pre-wrap}
+.prod-grid article .prod-actions{margin-top:auto;gap:4px}
+.prod-grid article button{padding:6px 9px;font-size:13px}
+.prod-grid img,.prod-frame{width:100%;aspect-ratio:16/9;object-fit:contain;display:grid;place-items:center;background:#eee9ef;color:#785881;border-radius:6px}
+.prod-list{grid-template-columns:1fr}
+.prod-list article{flex-direction:row;align-items:center;flex-wrap:wrap}
+.prod-list img{width:145px}
+.prod-list article .prod-actions{margin:auto 0 auto auto}
+.prod-call{margin:10px 0;border-color:#5f9785}
+.prod-group,.ws-plan details{margin:20px 0}
+.ws-plan summary{cursor:pointer;margin-bottom:10px}
+.ws-plan dialog{width:min(470px,96vw);background:#f6f4f7;color:#312635;max-height:88dvh;overflow:auto}
+.ws-plan dialog label{display:block;margin-bottom:12px}
+.ws-plan dialog :is(input,select),.ws-plan textarea{display:block;width:100%;min-height:42px;white-space:pre-wrap}
+.ws-plan textarea{min-height:110px}
+.ws-plan dialog small{color:#a02a32}
+.ws-plan dialog .prod-actions button{width:auto}
+@media print{
+.ws-plan :is(button,details,.prod-actions),.ws-plan:has(.printing) :is(.prod-head,.prod-total,.prod-group:not(.printing)),.ws-plan:has(.printing)>p{display:none!important}
+.prod-grid article,.prod-call{break-inside:avoid}
+.ws-plan .prod-total{color:black;background:white}
+}
+.ws-plan canvas{display:block;width:100%;touch-action:none;cursor:crosshair;border:1px solid #aaa}
